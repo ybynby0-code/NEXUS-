@@ -11,7 +11,8 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
  const [tab,setTab]=useState<Tab>('overview'),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [users,setUsers]=useState<any[]>([]),[search,setSearch]=useState(''),[target,setTarget]=useState(''),[amount,setAmount]=useState('100'),[reason,setReason]=useState('');
  const [items,setItems]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[ann,setAnn]=useState<any[]>([]),[reports,setReports]=useState<any[]>([]),[logs,setLogs]=useState<any[]>([]),[txs,setTxs]=useState<any[]>([]),[pages,setPages]=useState<any[]>([]);
- const [profileStats,setProfileStats]=useState<any[]>([]);\n const [name,setName]=useState(''),[description,setDescription]=useState(''),[price,setPrice]=useState('250'),[stock,setStock]=useState(''),[icon,setIcon]=useState('✦'),[category,setCategory]=useState('꾸미기');
+ const [profileStats,setProfileStats]=useState<any[]>([]);
+ const [name,setName]=useState(''),[description,setDescription]=useState(''),[price,setPrice]=useState('250'),[stock,setStock]=useState(''),[icon,setIcon]=useState('✦'),[category,setCategory]=useState('꾸미기');
  const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState('');
  const [eventTitle,setEventTitle]=useState(''),[eventBody,setEventBody]=useState(''),[events,setEvents]=useState<any[]>([]);
  const [coupon,setCoupon]=useState(''),[couponReward,setCouponReward]=useState('100'),[couponLimit,setCouponLimit]=useState('100');
