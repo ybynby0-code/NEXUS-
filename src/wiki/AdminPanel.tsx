@@ -18,7 +18,7 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
  const [flagKey,setFlagKey]=useState('shop_enabled'),[sanctionEmail,setSanctionEmail]=useState(''),[sanctionKind,setSanctionKind]=useState('warning'),[sanctionReason,setSanctionReason]=useState('');
  const [metrics,setMetrics]=useState({users:0,coins:0,items:0,orders:0,reports:0});
  async function load() {
-  setBusy(true);setNotice('');
+  setBusy(true);
   try {
    const [u,i,o,a,r,l,p,w]=await Promise.all([
     supabase.rpc('admin_search_users',{search_text:''}),supabase.from('wiki_shop_items').select('*').order('created_at',{ascending:false}),
@@ -36,7 +36,7 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
   setBusy(false);
  }
  useEffect(()=>{load();},[]);
- async function run(fn:()=>Promise<any>,success:string){setBusy(true);setNotice('');try{const r=await fn();if(r?.error)throw r.error;setNotice(success);await load();}catch(e){setNotice('실패: '+msg(e));}finally{setBusy(false);}}
+ async function run(fn:()=>any,success:string){setBusy(true);setNotice('');try{const r=await fn();if(r?.error)throw r.error;setNotice(success);await load();}catch(e){setNotice('실패: '+msg(e));}finally{setBusy(false);}}
  async function adjust(){await run(()=>supabase.rpc('admin_adjust_coins',{target_email:target,amount:Number(amount),reason}), '코인 잔액을 변경했습니다.');}
  async function addItem(){await run(()=>supabase.from('wiki_shop_items').insert({name,description,price:Number(price),stock:stock===''?null:Number(stock),icon,category,active:true}), '상점 상품을 등록했습니다.');setName('');setDescription('');}
  async function addNotice(){await run(()=>supabase.from('wiki_announcements').insert({title:noticeTitle,body:noticeBody,level:'info',active:true}), '공지를 등록했습니다.');setNoticeTitle('');setNoticeBody('');}
