@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { createClient, type User } from '@supabase/supabase-js';
+import { BookOpen, Search, Plus, Menu, X, LogIn, LogOut, Pencil, Clock3, ImagePlus, ChevronRight, Home, Gamepad2, Code2, Package, Terminal, Bug, History, ExternalLink, FileText, ShieldCheck } from 'lucide-react';
+
+const supabase = createClient(
+  'https://tgckwycauypjfjqyutdl.supabase.co',
+  'sb_publishable_RvxxnrSPT1Cc69swACdl8A_k36CfWMk',
+  { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
+);
+
+type Page = { id:string; slug:string; title:string; category:string; summary:string|null; content:string; created_at:string; updated_at:string; views:number; created_by:string|null };
+type Revision = { id:string; title:string; content:string; category:string; created_at:string; edited_by:string|null };
+const categories = [
+  {name:'전체 문서',icon:BookOpen},
+  {name:'초보자 가이드',icon:Gamepad2},
+  {name:'아이템 도감',icon:Package},
+  {name:'명령어',icon:Terminal},
+  {name:'API / 개발',icon:Code2},
+  {name:'스크립트',icon:Code2},
+  {name:'업데이트',icon:History},
+  {name:'버그 제보',icon:Bug},
+];
+const dateText = (value:string) => new Date(value).toLocaleDateString('ko-KR',{year:'numeric',month:'short',day:'numeric'});
+const slugify = (value:string) => value.toLowerCase().trim().replace(/[^a-z0-9가-힣]+/g,'-').replace(/^-|-$/g,'').slice(0,70) || 'wiki-page';
+function renderContent(source:string) {
+  return source.split('\n').map((line,i) => {
+    const safe = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    if (/^### /.test(line)) return '<h3>'+safe.slice(4)+'</h3>';
+    if (/^## /.test(line)) return '<h2>'+safe.slice(3)+'</h2>';
+    if (/^# /.test(line)) return '<h1>'+safe.slice(2)+'</h1>';
+    if (/^> /.test(line)) return '<blockquote>'+safe.slice(2)+'</blockquote>';
+    if (/^- /.test(line)) return '<p class="wiki-list">• '+safe.slice(2)+'</p>';
+    if (/^\`\`\`/.test(line)) return '<div class="code-line">';
+    if (!line.trim()) return '<div class="content-gap"></div>';
+    const formatted = safe.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\`(.*?)\`/g,'<code>$1</code>').replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+    return '<p>'+formatted+'</p>';
+  }).join('');
+}
+export default function WikiApp() {
+  const [pages,setPages] = useState<Page[]>([]);
+  const [active,setActive] = useState<Page|null>(null);
+  const [category,setCategory] = useState('전체 문서');
+  const [query,setQuery] = useState('');
+  const [user,setUser] = useState<User|null>(null);
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState('');
+  const [mobileNav,setMobileNav] = useState(false);
+  const [authOpen,setAuthOpen] = useState(false);
+  const [authMode,setAuthMode] = useState<'login'|'signup'>('login');
+  const [email,setEmail] = useState('');
+  const [password,setPassword] = useState('');
+  const [authBusy,setAuthBusy] = useState(false);
+  const [editorOpen,setEditorOpen] = useState(false);
+  const [editing,setEditing] = useState<Page|null>(null);
+  const [title,setTitle] = useState('');
+  const [docCategory,setDocCategory] = useState('초보자 가이드');
+  const [summary,setSummary] = useState('');
+  const [content,setContent] = useState('');
+  const [saveBusy,setSaveBusy] = useState(false);
+  const [revisions,setRevisions] = useState<Revision[]>([]);
+  const [historyOpen,setHistoryOpen] = useState(false);
+  const [notice,setNotice] = useState('');
+
+  async function loadPages() {
+    setLoading(true); setError('');
+    const {data,error} = await supabase.from('wiki_pages').select('*').eq('published',true).order('updated_at',{ascending:false});
+    if (error) setError(error.message);
+    else setPages((data||[]) as Page[]);
+    setLoading(false);
+  }
+  useEffect(() => {
+    loadPages();
+    supabase.auth.getSession().then(({data})=>setUser(data.session?.user??null));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user??null));
+    return ()=>subscription.unsubscribe();
+  },[]);
+  const filtered = useMemo(()=>pages.filter(p=>(category==='전체 문서'||p.category===category)&&(!query||[p.title,p.summary,p.content].join(' ').toLowerCase().includes(query.toLowerCase()))),[pages,category,query]);
+  const counts = useMemo(()=>Object.fromEntries(categories.map(c=>[c.name,c.name==='전체 문서'?pages.length:pages.filter(p=>p.category===c.name).length])),[pages]);
+  function openNew() { setEditing(null);setTitle('');setDocCategory(category==='전체 문서'?'초보자 가이드':category);setSummary('');setContent('');setEditorOpen(true); }
+  function openEdit(page:Page) { setEditing(page);setTitle(page.title);setDocCategory(page.category);setSummary(page.summary||'');setContent(page.content);setEditorOpen(true); }
+  async function submitAuth(e:FormEvent) {
+    e.preventDefault();setAuthBusy(true);setNotice('');
+    const result=authMode==='login'?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});
+    if(result.error)setNotice(result.error.message);
+    else {setAuthOpen(false);setPassword('');setNotice(authMode==='signup'?'가입 요청이 완료되었습니다. 이메일 확인이 필요할 수 있습니다.':'로그인되었습니다.');}
+    setAuthBusy(false);
+  }
+  async function savePage(e:FormEvent) {
+    e.preventDefault();if(!user){setAuthOpen(true);return;} if(!title.trim()||!content.trim())return;
+    setSaveBusy(true);setNotice('');
+    const payload={title:title.trim(),slug:slugify(title),category:docCategory,summary:summary.trim(),content,updated_by:user.id,updated_at:new Date().toISOString(),published:true};
+    const result=editing?await supabase.from('wiki_pages').update(payload).eq('id',editing.id).select().single():await supabase.from('wiki_pages').insert({...payload,created_by:user.id}).select().single();
+    if(result.error)setNotice('저장 실패: '+result.error.message);
+    else {setEditorOpen(false);await loadPages();setActive(result.data as Page);setNotice('문서를 저장했습니다.');}
+    setSaveBusy(false);
+  }
+  async function uploadImage(file?:File) {
+    if(!file||!user)return;
+    if(!file.type.startsWith('image/')){setNotice('이미지 파일만 업로드할 수 있습니다.');return;}
+    if(file.size>8*1024*1024){setNotice('이미지는 8MB 이하로 업로드해 주세요.');return;}
+    const path=user.id+'/'+Date.now()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');
+    const {error}=await supabase.storage.from('wiki-images').upload(path,file,{upsert:false});
+    if(error){setNotice('이미지 업로드 실패: '+error.message);return;}
+    const {data}=supabase.storage.from('wiki-images').getPublicUrl(path);
+    setContent(v=>v+'\n\n![이미지 설명]('+data.publicUrl+')\n');
+    setNotice('이미지를 본문에 추가했습니다. 저장을 눌러 반영하세요.');
+  }
+  async function openHistory(page:Page) {
+    setActive(page);setHistoryOpen(true);
+    const {data,error}=await supabase.from('wiki_page_revisions').select('id,title,content,category,created_at,edited_by').eq('page_id',page.id).order('created_at',{ascending:false}).limit(30);
+    if(error)setNotice('수정 이력을 불러오지 못했습니다: '+error.message);
+    else setRevisions((data||[]) as Revision[]);
+  }
+  async function restoreRevision(rev:Revision) {
+    if(!active||!user)return;
+    const {error}=await supabase.from('wiki_pages').update({title:rev.title,slug:slugify(rev.title),content:rev.content,category:rev.category,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',active.id);
+    if(error)setNotice('복구 실패: '+error.message);
+    else {setHistoryOpen(false);await loadPages();setNotice('선택한 수정 이력으로 복구했습니다.');}
+  }
+  async function signOut(){await supabase.auth.signOut();setNotice('로그아웃했습니다.');}
+  const activeIcon=categories.find(c=>c.name===category)?.icon||BookOpen;
+  const ActiveIcon=activeIcon;
+  return <div className="wiki-shell">
+    <header className="topbar">
+      <a className="brand" href="./"><span className="brand-mark"><BookOpen size={21}/></span><span>MINEFUN<span className="brand-light"> WIKI</span><small>THE COMMUNITY KNOWLEDGE BASE</small></span></a>
+      <div className="top-search"><Search size={18}/><input value={query} onChange={e=>{setQuery(e.target.value);setActive(null)}} placeholder="문서, 아이템, 명령어 검색..."/><kbd>검색</kbd></div>
+      <div className="top-actions">{user?<><span className="user-pill">{user.email?.split('@')[0]||'회원'}</span><button className="icon-button" onClick={signOut} title="로그아웃"><LogOut size={18}/></button></>:<button className="login-button" onClick={()=>setAuthOpen(true)}><LogIn size={17}/> 로그인</button>}<button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)}>{mobileNav?<X/>:<Menu/>}</button></div>
+    </header>
+    <div className="layout">
+      <aside className={'sidebar '+(mobileNav?'sidebar-open':'')}>
+        <div className="side-label">MINEFUN WIKI</div>
+        <button className={'nav-item '+(category==='전체 문서'&&!active?'selected':'')} onClick={()=>{setCategory('전체 문서');setActive(null);setMobileNav(false)}}><Home size={17}/> 위키 홈 <span>{pages.length}</span></button>
+        <div className="side-label category-label">카테고리</div>
+        {categories.slice(1).map(c=>{const Icon=c.icon;return <button key={c.name} className={'nav-item '+(category===c.name&&!active?'selected':'')} onClick={()=>{setCategory(c.name);setActive(null);setMobileNav(false)}}><Icon size={17}/>{c.name}<span>{counts[c.name]||0}</span></button>})}
+        <div className="sidebar-bottom"><div className="community-card"><div className="community-icon"><Gamepad2 size={18}/></div><b>MineFun 플레이어 지식</b><p>함께 정리하고 더 빠르게 배우세요.</p><a href="https://minefun.io" target="_blank" rel="noreferrer">MineFun.io 열기 <ExternalLink size={12}/></a></div><small>MineFun Wiki · Community project</small></div>
+      </aside>
+      <main className="main-area">
+        <div className="breadcrumbs"><span>위키</span><ChevronRight size={14}/><span>{active?active.category:category}</span>{active&&<><ChevronRight size={14}/><b>{active.title}</b></>}</div>
+        {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}<button>닫기</button></div>}
+        {error&&<div className="error-box"><b>데이터베이스 연결이 아직 준비되지 않았습니다.</b><p>{error}</p><small>Supabase 프로젝트가 활성화되고 위키 테이블이 준비되면 문서 목록이 표시됩니다.</small></div>}
+        {active&&!editorOpen&&!historyOpen?<article className="article">
+          <div className="article-topline"><span className="tag">{active.category}</span><span className="updated"><Clock3 size={14}/> {dateText(active.updated_at)} 수정</span></div>
+          <h1>{active.title}</h1><p className="article-summary">{active.summary}</p>
+          <div className="article-toolbar"><span>MineFun Wiki 문서</span><div>{user&&<button className="subtle-button" onClick={()=>openHistory(active)}><History size={15}/> 수정 이력</button>}{user&&<button className="subtle-button" onClick={()=>openEdit(active)}><Pencil size={15}/> 편집</button>}</div></div>
+          <div className="article-content" dangerouslySetInnerHTML={{__html:renderContent(active.content)}}/>
+          <div className="article-footer">이 문서는 MineFun 커뮤니티가 함께 작성합니다.</div>
+        </article>:historyOpen&&active?<section className="history-panel"><button className="back-link" onClick={()=>setHistoryOpen(false)}>← 문서로 돌아가기</button><h1><History/> 수정 이력</h1><p>{active.title} 문서의 이전 버전입니다.</p>{revisions.length?revisions.map(r=><div className="revision" key={r.id}><div><b>{r.title}</b><small>{dateText(r.created_at)} · {r.category}</small></div><button onClick={()=>restoreRevision(r)} disabled={!user}>이 버전 복구</button></div>):<div className="empty-state">저장된 수정 이력이 없습니다.</div>}</section>:editorOpen?<form className="editor" onSubmit={savePage}>
+          <div className="editor-heading"><div><span className="eyebrow">WIKI EDITOR</span><h1>{editing?'문서 편집':'새 문서 작성'}</h1></div><button type="button" className="icon-button" onClick={()=>setEditorOpen(false)}><X/></button></div>
+          <label>문서 제목<input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="예: MineFun 초보자 가이드"/></label>
+          <label>카테고리<select value={docCategory} onChange={e=>setDocCategory(e.target.value)}>{categories.slice(1).map(c=><option key={c.name}>{c.name}</option>)}</select></label>
+          <label>요약<input maxLength={180} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="문서 내용을 한 줄로 소개하세요."/></label>
+          <label>본문 <span className="label-hint">간단한 Markdown 지원 · # 제목, **굵게**, `코드`, 링크</span><textarea required rows={16} value={content} onChange={e=>setContent(e.target.value)} placeholder={'# 개요\n\n문서 내용을 입력하세요.\n\n## 사용 방법\n- 첫 번째 항목\n- 두 번째 항목'}/></label>
+          <div className="editor-bottom"><label className="upload-button"><ImagePlus size={16}/> 이미지 첨부<input type="file" accept="image/*" onChange={e=>uploadImage(e.target.files?.[0])}/></label><span>이미지 최대 8MB</span><button className="primary-button" disabled={saveBusy}>{saveBusy?'저장 중...':'문서 저장'}</button></div>
+        </form>:<section className="home-view">
+          <div className="hero"><div className="hero-copy"><div className="hero-kicker"><span className="pulse-dot"/> COMMUNITY KNOWLEDGE BASE</div><h1>MineFun의 모든 지식,<br/><em>한곳에서.</em></h1><p>플레이 방법부터 아이템, 명령어와 개발 API까지.<br/>플레이어가 직접 만들고 함께 완성하는 MineFun 위키입니다.</p><div className="hero-buttons"><button className="hero-primary" onClick={()=>{document.querySelector<HTMLInputElement>('.top-search input')?.focus()}}><Search size={17}/> 문서 검색하기</button>{user?<button className="hero-secondary" onClick={openNew}><Plus size={17}/> 문서 작성</button>:<button className="hero-secondary" onClick={()=>setAuthOpen(true)}>참여하기 <ChevronRight size={16}/></button>}</div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="floating-card card-a"><Package/><span>ITEM DATABASE</span><b>아이템 도감</b></div><div className="floating-card card-b"><Code2/><span>DEVELOPER API</span><b>개발 문서</b></div><div className="book-visual"><BookOpen size={82} strokeWidth={1.15}/><i/></div><div className="art-caption">KNOWLEDGE / SHARED</div></div></div>
+          <div className="stats-row"><div><b>{pages.length}</b><span>전체 문서</span></div><div><b>{categories.length-1}</b><span>문서 카테고리</span></div><div><b>{user?'참여 중':'OPEN'}</b><span>커뮤니티 참여</span></div></div>
+          <div className="section-heading"><div><span className="eyebrow">EXPLORE THE WIKI</span><h2>카테고리 탐색</h2></div><span>필요한 정보를 빠르게 찾아보세요.</span></div>
+          <div className="category-grid">{categories.slice(1).map(c=>{const Icon=c.icon;return <button className="category-card" key={c.name} onClick={()=>{setCategory(c.name);setActive(null)}}><span className="category-icon"><Icon size={20}/></span><b>{c.name}</b><small>{counts[c.name]||0}개 문서</small><ChevronRight className="category-arrow" size={16}/></button>})}</div>
+          <div className="section-heading recent-heading"><div><span className="eyebrow">RECENTLY UPDATED</span><h2>{query?'검색 결과':'최근 수정된 문서'}</h2></div><button className="text-button" onClick={()=>{setCategory('전체 문서');setActive(null)}}>전체 보기 <ChevronRight size={15}/></button></div>
+          {loading?<div className="empty-state">문서 목록을 불러오는 중...</div>:filtered.length?<div className="page-list">{filtered.slice(0,8).map(p=><button className="page-row" key={p.id} onClick={()=>{setActive(p);setMobileNav(false)}}><span className="page-icon"><FileText size={18}/></span><span className="page-info"><b>{p.title}</b><small>{p.summary||'아직 요약이 없습니다.'}</small></span><span className="page-category">{p.category}</span><span className="page-date">{dateText(p.updated_at)}</span><ChevronRight size={16}/></button>)}</div>:<div className="empty-state"><BookOpen size={28}/><b>{query?'검색 결과가 없습니다.':'아직 등록된 문서가 없습니다.'}</b><span>{user?'첫 번째 문서를 작성해 보세요.':'로그인하면 첫 문서를 작성할 수 있습니다.'}</span>{user&&<button className="primary-button" onClick={openNew}><Plus size={16}/> 첫 문서 작성</button>}</div>}
+          <div className="contribute-banner"><div><ShieldCheck size={22}/><div><b>MineFun 위키는 모두가 함께 만듭니다.</b><p>잘못된 정보는 수정하고, 모르는 내용은 새 문서로 추가해 주세요.</p></div></div>{user?<button onClick={openNew}>문서 기여하기 <ChevronRight size={15}/></button>:<button onClick={()=>setAuthOpen(true)}>로그인하고 참여하기 <ChevronRight size={15}/></button>}</div>
+        </section>}
+      </main>
+    </div>
+    {authOpen&&<div className="modal-backdrop" onClick={()=>setAuthOpen(false)}><form className="auth-modal" onSubmit={submitAuth} onClick={e=>e.stopPropagation()}><button type="button" className="modal-close" onClick={()=>setAuthOpen(false)}><X/></button><div className="auth-mark"><BookOpen/></div><span className="eyebrow">MINEFUN WIKI ACCOUNT</span><h2>{authMode==='login'?'다시 만나서 반가워요':'위키 커뮤니티 가입'}</h2><p>로그인하면 문서를 작성하고 수정할 수 있습니다.</p><label>이메일<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com"/></label><label>비밀번호<input type="password" minLength={6} required value={password} onChange={e=>setPassword(e.target.value)} placeholder="6자 이상"/></label>{notice&&<div className="form-notice">{notice}</div>}<button className="primary-button auth-submit" disabled={authBusy}>{authBusy?'처리 중...':authMode==='login'?'로그인':'계정 만들기'}</button><button type="button" className="switch-auth" onClick={()=>{setAuthMode(authMode==='login'?'signup':'login');setNotice('')}}>{authMode==='login'?'계정이 없나요? 회원가입':'이미 계정이 있나요? 로그인'}</button></form></div>}
+    <footer className="footer"><span>© MineFun Wiki Community</span><span>Unofficial community knowledge base · <a href="https://minefun.io" target="_blank" rel="noreferrer">MineFun.io</a></span></footer>
+  </div>;
+}
