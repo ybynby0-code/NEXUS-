@@ -10,7 +10,7 @@ const msg=(e:any)=>e?.message||String(e);
 export default function AdminPanel({onClose}:{onClose:()=>void}) {
  const [tab,setTab]=useState<Tab>('overview'),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const [users,setUsers]=useState<any[]>([]),[search,setSearch]=useState(''),[target,setTarget]=useState(''),[amount,setAmount]=useState('100'),[reason,setReason]=useState('');
- const [items,setItems]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[ann,setAnn]=useState<any[]>([]),[reports,setReports]=useState<any[]>([]),[logs,setLogs]=useState<any[]>([]),[pages,setPages]=useState<any[]>([]);
+ const [items,setItems]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[ann,setAnn]=useState<any[]>([]),[reports,setReports]=useState<any[]>([]),[logs,setLogs]=useState<any[]>([]),[txs,setTxs]=useState<any[]>([]),[pages,setPages]=useState<any[]>([]);
  const [name,setName]=useState(''),[description,setDescription]=useState(''),[price,setPrice]=useState('250'),[stock,setStock]=useState(''),[icon,setIcon]=useState('✦'),[category,setCategory]=useState('꾸미기');
  const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState('');
  const [coupon,setCoupon]=useState(''),[couponReward,setCouponReward]=useState('100'),[couponLimit,setCouponLimit]=useState('100');
@@ -20,17 +20,18 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
  async function load() {
   setBusy(true);
   try {
-   const [u,i,o,a,r,l,p,w]=await Promise.all([
+   const [u,i,o,a,r,l,t,p,w]=await Promise.all([
     supabase.rpc('admin_search_users',{search_text:''}),supabase.from('wiki_shop_items').select('*').order('created_at',{ascending:false}),
     supabase.from('wiki_shop_purchases').select('*').order('created_at',{ascending:false}).limit(100),
     supabase.from('wiki_announcements').select('*').order('created_at',{ascending:false}),
     supabase.from('wiki_reports').select('*').order('created_at',{ascending:false}),
     supabase.from('wiki_admin_logs').select('*').order('created_at',{ascending:false}).limit(100),
+    supabase.from('wiki_coin_transactions').select('*').order('created_at',{ascending:false}).limit(100),
     supabase.from('wiki_pages').select('id,title,slug,published,views,updated_at').order('updated_at',{ascending:false}).limit(100),
     supabase.from('wiki_wallets').select('coins')
    ]);
    if(u.error)throw u.error;
-   setUsers(u.data||[]);setItems(i.data||[]);setOrders(o.data||[]);setAnn(a.data||[]);setReports(r.data||[]);setLogs(l.data||[]);setPages(p.data||[]);
+   setUsers(u.data||[]);setItems(i.data||[]);setOrders(o.data||[]);setAnn(a.data||[]);setReports(r.data||[]);setLogs(l.data||[]);setTxs(t.data||[]);setPages(p.data||[]);
    setMetrics({users:(u.data||[]).length,coins:(w.data||[]).reduce((n:any,x:any)=>n+Number(x.coins||0),0),items:(i.data||[]).length,orders:(o.data||[]).length,reports:(r.data||[]).filter((x:any)=>x.status==='open').length});
   } catch(e){setNotice('불러오기 실패: '+msg(e));}
   setBusy(false);
@@ -62,8 +63,8 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
   {tab==='reports'&&<><h2>신고 검토</h2><div className="admin-table">{reports.map(r=><div key={r.id}><span>{r.target_type}: {r.target_id}<small>{r.reason}</small></span><select value={r.status} onChange={e=>run(()=>supabase.from('wiki_reports').update({status:e.target.value}).eq('id',r.id),'신고 상태 변경')}><option value="open">접수</option><option value="reviewing">검토 중</option><option value="resolved">해결</option><option value="rejected">기각</option></select></div>)}</div></>}
   {tab==='moderation'&&<><h2>회원 제재 기록</h2><div className="admin-form"><label>대상 이메일<input value={sanctionEmail} onChange={e=>setSanctionEmail(e.target.value)} placeholder="회원 조회에 표시된 이메일"/></label><label>유형<select value={sanctionKind} onChange={e=>setSanctionKind(e.target.value)}><option value="warning">경고</option><option value="mute">뮤트 기록</option><option value="suspend">정지 기록</option></select></label><label>사유<input value={sanctionReason} onChange={e=>setSanctionReason(e.target.value)}/></label><button onClick={addSanction}><Ban size={15}/> 제재 기록 추가</button></div><p className="admin-hint">현재는 제재 이력 기록 기능입니다. Supabase Auth 계정 자체의 차단·뮤트 강제 적용은 별도 서버 비밀키 기반 Edge Function이 필요합니다.</p></>}
   {tab==='coupons'&&<><h2>쿠폰 발급</h2><div className="admin-form"><label>쿠폰 코드<input value={coupon} onChange={e=>setCoupon(e.target.value)} placeholder="WELCOME100"/></label><label>지급 코인<input type="number" value={couponReward} onChange={e=>setCouponReward(e.target.value)}/></label><label>최대 사용 횟수<input type="number" value={couponLimit} onChange={e=>setCouponLimit(e.target.value)}/></label><button disabled={!coupon||Number(couponReward)<=0} onClick={addCoupon}><Ticket size={15}/> 쿠폰 생성</button></div></>}
-  {tab==='logs'&&<><h2>관리자 감사 로그</h2><div className="admin-table">{logs.map(x=><div key={x.id}><span>{x.action}<small>{x.target} · {JSON.stringify(x.details)}</small></span><time>{new Date(x.created_at).toLocaleString('ko-KR')}</time></div>)}</div></>}
-  {tab==='settings'&&<><h2>사이트 설정</h2><div className="admin-form"><label>설정 키<input value={settingKey} onChange={e=>setSettingKey(e.target.value)}/></label><label>숫자 값<input type="number" value={settingValue} onChange={e=>setSettingValue(e.target.value)}/></label><button onClick={()=>run(()=>supabase.from('wiki_settings').upsert({key:settingKey,value:{value:Number(settingValue)}}),'설정을 저장했습니다.')}>설정 저장</button></div><p className="admin-hint">현재 일일 보상 기본값은 50C이며, 저장된 설정값을 실제 보상 함수에 연결하는 작업은 다음 단계입니다.</p></>}
+  {tab==='logs'&&<><h2>코인 거래 원장</h2><div className="admin-table">{txs.map(x=><div key={x.id}><span>{x.kind} · {x.note}<small>회원 ID: {x.user_id} · 잔액 {Number(x.balance_after).toLocaleString()} C</small></span><b>{x.amount>0?'+':''}{x.amount} C</b><time>{new Date(x.created_at).toLocaleString('ko-KR')}</time></div>)}</div><h2 style={{marginTop:28}}>관리자 감사 로그</h2><div className="admin-table">{logs.map(x=><div key={x.id}><span>{x.action}<small>{x.target} · {JSON.stringify(x.details)}</small></span><time>{new Date(x.created_at).toLocaleString('ko-KR')}</time></div>)}</div></>}
+  {tab==='settings'&&<><h2>사이트 설정</h2><div className="admin-form"><label>설정 키<input value={settingKey} onChange={e=>setSettingKey(e.target.value)}/></label><label>숫자 값<input type="number" value={settingValue} onChange={e=>setSettingValue(e.target.value)}/></label><button onClick={()=>run(()=>supabase.from('wiki_settings').upsert({key:settingKey,value:{value:Number(settingValue)}}),'설정을 저장했습니다.')}>설정 저장</button></div><p className="admin-hint">저장한 숫자 값은 일일 출석 보상 함수에 적용됩니다. 기본값은 50C입니다.</p></>}
   {tab==='flags'&&<><h2>기능 스위치</h2><div className="admin-form"><label>기능 키<input value={flagKey} onChange={e=>setFlagKey(e.target.value)}/></label><button onClick={()=>run(async()=>{const x=await supabase.from('wiki_feature_flags').upsert({key:flagKey,enabled:true,description:'관리자 등록'});return x;},'기능을 활성화했습니다.')}>활성화</button><button onClick={()=>run(()=>supabase.from('wiki_feature_flags').update({enabled:false}).eq('key',flagKey),'기능을 비활성화했습니다.')}>비활성화</button></div></>}
   {tab==='content'&&<><h2>문서 공개 관리</h2><div className="admin-table">{pages.map(p=><div key={p.id}><span>{p.title}<small>{p.slug} · 조회 {p.views}</small></span><button onClick={()=>run(()=>supabase.from('wiki_pages').update({published:!p.published}).eq('id',p.id),'문서 공개 상태 변경')}>{p.published?'공개 중':'비공개'}</button></div>)}</div></>}
   {busy&&<div className="admin-loading">처리 중…</div>}
