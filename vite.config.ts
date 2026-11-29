@@ -1,14 +1,17 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { resolve } from 'node:path';
 
 export default defineConfig({
   plugins: [react()],
-  // GitHub Pages serves this repository under /NEXUS-/.
-  // An absolute base prevents mobile browsers from resolving built JS
-  // bundles against an unexpected relative path.
+  // Keep NEXUS at the repository root and build the wiki as a separate page.
   base: '/NEXUS-/',
   build: {
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        wiki: resolve(__dirname, 'wiki/index.html'),
+      },
       output: {
         manualChunks(id) {
           if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/')) return 'react-vendor';
