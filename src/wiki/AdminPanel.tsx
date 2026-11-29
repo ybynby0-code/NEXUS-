@@ -12,7 +12,8 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
  const [users,setUsers]=useState<any[]>([]),[search,setSearch]=useState(''),[target,setTarget]=useState(''),[amount,setAmount]=useState('100'),[reason,setReason]=useState('');
  const [items,setItems]=useState<any[]>([]),[orders,setOrders]=useState<any[]>([]),[ann,setAnn]=useState<any[]>([]),[reports,setReports]=useState<any[]>([]),[logs,setLogs]=useState<any[]>([]),[txs,setTxs]=useState<any[]>([]),[pages,setPages]=useState<any[]>([]);
  const [name,setName]=useState(''),[description,setDescription]=useState(''),[price,setPrice]=useState('250'),[stock,setStock]=useState(''),[icon,setIcon]=useState('✦'),[category,setCategory]=useState('꾸미기');
- const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState('');\n const [eventTitle,setEventTitle]=useState(''),[eventBody,setEventBody]=useState(''),[events,setEvents]=useState<any[]>([]);
+ const [noticeTitle,setNoticeTitle]=useState(''),[noticeBody,setNoticeBody]=useState('');
+ const [eventTitle,setEventTitle]=useState(''),[eventBody,setEventBody]=useState(''),[events,setEvents]=useState<any[]>([]);
  const [coupon,setCoupon]=useState(''),[couponReward,setCouponReward]=useState('100'),[couponLimit,setCouponLimit]=useState('100');
  const [settingKey,setSettingKey]=useState('daily_reward'),[settingValue,setSettingValue]=useState('50');
  const [flagKey,setFlagKey]=useState('shop_enabled'),[sanctionEmail,setSanctionEmail]=useState(''),[sanctionKind,setSanctionKind]=useState('warning'),[sanctionReason,setSanctionReason]=useState('');
@@ -28,11 +29,13 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
     supabase.from('wiki_admin_logs').select('*').order('created_at',{ascending:false}).limit(100),
     supabase.from('wiki_coin_transactions').select('*').order('created_at',{ascending:false}).limit(100),
     supabase.from('wiki_pages').select('id,title,slug,published,views,updated_at').order('updated_at',{ascending:false}).limit(100),
-    supabase.from('wiki_wallets').select('coins')
+    supabase.from('wiki_wallets').select('coins'),
+     supabase.from('wiki_events').select('*').order('created_at',{ascending:false})
    ]);
    if(u.error)throw u.error;
    setUsers(u.data||[]);setItems(i.data||[]);setOrders(o.data||[]);setAnn(a.data||[]);setReports(r.data||[]);setLogs(l.data||[]);setTxs(t.data||[]);setPages(p.data||[]);
-   setEvents(ev.data||[]);\n   setMetrics({users:(u.data||[]).length,coins:(w.data||[]).reduce((n:any,x:any)=>n+Number(x.coins||0),0),items:(i.data||[]).length,orders:(o.data||[]).length,reports:(r.data||[]).filter((x:any)=>x.status==='open').length});
+   setEvents(ev.data||[]);
+   setMetrics({users:(u.data||[]).length,coins:(w.data||[]).reduce((n:any,x:any)=>n+Number(x.coins||0),0),items:(i.data||[]).length,orders:(o.data||[]).length,reports:(r.data||[]).filter((x:any)=>x.status==='open').length});
   } catch(e){setNotice('불러오기 실패: '+msg(e));}
   setBusy(false);
  }
@@ -40,7 +43,8 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
  async function run(fn:()=>any,success:string){setBusy(true);setNotice('');try{const r=await fn();if(r?.error)throw r.error;setNotice(success);await load();}catch(e){setNotice('실패: '+msg(e));}finally{setBusy(false);}}
  async function adjust(){await run(()=>supabase.rpc('admin_adjust_coins',{target_email:target,amount:Number(amount),reason}), '코인 잔액을 변경했습니다.');}
  async function addItem(){await run(()=>supabase.from('wiki_shop_items').insert({name,description,price:Number(price),stock:stock===''?null:Number(stock),icon,category,active:true}), '상점 상품을 등록했습니다.');setName('');setDescription('');}
- async function addEvent(){await run(()=>supabase.from('wiki_events').insert({title:eventTitle,description:eventBody,active:true}), '이벤트를 등록했습니다.');setEventTitle('');setEventBody('');}\n async function addNotice(){await run(()=>supabase.from('wiki_announcements').insert({title:noticeTitle,body:noticeBody,level:'info',active:true}), '공지를 등록했습니다.');setNoticeTitle('');setNoticeBody('');}
+ async function addEvent(){await run(()=>supabase.from('wiki_events').insert({title:eventTitle,description:eventBody,active:true}), '이벤트를 등록했습니다.');setEventTitle('');setEventBody('');}
+ async function addNotice(){await run(()=>supabase.from('wiki_announcements').insert({title:noticeTitle,body:noticeBody,level:'info',active:true}), '공지를 등록했습니다.');setNoticeTitle('');setNoticeBody('');}
  async function addCoupon(){await run(()=>supabase.from('wiki_coupons').insert({code:coupon.trim().toUpperCase(),reward:Number(couponReward),max_uses:Number(couponLimit),active:true}), '쿠폰을 생성했습니다.');setCoupon('');}
  async function addSanction(){const found=users.find(u=>u.email?.toLowerCase()===sanctionEmail.toLowerCase());if(!found){setNotice('회원 목록에서 이메일을 먼저 검색하세요.');return;}await run(()=>supabase.from('wiki_user_sanctions').insert({user_id:found.user_id,kind:sanctionKind,reason:sanctionReason,active:true}), '제재를 등록했습니다.');}
  const featureCards=[
