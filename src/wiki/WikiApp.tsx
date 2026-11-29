@@ -25,13 +25,13 @@ const dateText = (value:string) => new Date(value).toLocaleDateString('ko-KR',{y
 const slugify = (value:string) => value.toLowerCase().trim().replace(/[^a-z0-9가-힣]+/g,'-').replace(/^-|-$/g,'').slice(0,70) || 'wiki-page';
 function renderContent(source:string) {
   const escapeHtml = (value:string) => value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const lines = source.split('\\n');
+  const lines = source.split('\n');
   const output:string[] = [];
   let codeMode = false;
   let codeLines:string[] = [];
   for (const line of lines) {
-    if (line.trim().startsWith('```')) {
-      if (codeMode) { output.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>'); codeLines=[]; codeMode=false; }
+    if (line.slice(0,3) === String.fromCharCode(96,96,96)) {
+      if (codeMode) { output.push('<pre><code>'+codeLines.map(escapeHtml).join('\n')+'</code></pre>'); codeLines=[]; codeMode=false; }
       else codeMode=true;
       continue;
     }
@@ -43,12 +43,12 @@ function renderContent(source:string) {
     if (/^> /.test(line)) { output.push('<blockquote>'+safe.slice(2)+'</blockquote>'); continue; }
     if (/^- /.test(line)) { output.push('<p class="wiki-list">• '+safe.slice(2)+'</p>'); continue; }
     if (!line.trim()) { output.push('<div class="content-gap"></div>'); continue; }
-    let formatted = safe.replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<img src="$2" alt="$1" loading="lazy" />');
-    formatted = formatted.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    formatted = formatted.replace(/\\*\\*(.*?)\\*\\*/g,'<strong>$1</strong>').replace(/`(.*?)`/g,'<code>$1</code>').replace(/(^|\\s)(https?:\\/\\/[^\\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    let formatted = safe.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" loading="lazy" />');
+    formatted = formatted.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    formatted = formatted.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/(^|\s)(https?:\/\/[^\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
     output.push('<p>'+formatted+'</p>');
   }
-  if (codeMode) output.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>');
+  if (codeMode) output.push('<pre><code>'+codeLines.map(escapeHtml).join('\n')+'</code></pre>');
   return output.join('');
 }
 export default function WikiApp() {
