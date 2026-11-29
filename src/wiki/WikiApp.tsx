@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { createClient, type User } from '@supabase/supabase-js';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from './wikiClient';
+import AdminPanel from './AdminPanel';
+import ShopPanel from './ShopPanel';
 import { BookOpen, Search, Plus, Menu, X, LogIn, LogOut, Pencil, Clock3, ImagePlus, ChevronRight, Home, Gamepad2, Code2, Package, Terminal, Bug, History, ExternalLink, FileText, ShieldCheck } from 'lucide-react';
-
-const supabase = createClient(
-  'https://tgckwycauypjfjqyutdl.supabase.co',
-  'sb_publishable_RvxxnrSPT1Cc69swACdl8A_k36CfWMk',
-  { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }
-);
 
 type Page = { id:string; slug:string; title:string; category:string; summary:string|null; content:string; created_at:string; updated_at:string; views:number; created_by:string|null };
 type Revision = { id:string; title:string; content:string; category:string; created_at:string; edited_by:string|null };
@@ -57,6 +54,8 @@ export default function WikiApp() {
   const [category,setCategory] = useState('전체 문서');
   const [query,setQuery] = useState('');
   const [user,setUser] = useState<User|null>(null);
+  const [adminVerified,setAdminVerified] = useState(false);
+  const [route,setRoute] = useState<'home'|'shop'|'admin'>('home');
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState('');
   const [mobileNav,setMobileNav] = useState(false);
@@ -85,8 +84,15 @@ export default function WikiApp() {
   }
   useEffect(() => {
     loadPages();
-    supabase.auth.getSession().then(({data})=>setUser(data.session?.user??null));
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>setUser(session?.user??null));
+    const syncSession = async (session:any) => {
+      setUser(session?.user??null);
+      if (session?.user) {
+        const {data,error} = await supabase.rpc('is_minefun_admin');
+        setAdminVerified(!error && data===true);
+      } else setAdminVerified(false);
+    };
+    supabase.auth.getSession().then(({data})=>syncSession(data.session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{void syncSession(session);});
     return ()=>subscription.unsubscribe();
   },[]);
   const filtered = useMemo(()=>pages.filter(p=>(category==='전체 문서'||p.category===category)&&(!query||[p.title,p.summary,p.content].join(' ').toLowerCase().includes(query.toLowerCase()))),[pages,category,query]);
@@ -97,7 +103,7 @@ export default function WikiApp() {
     e.preventDefault();setAuthBusy(true);setNotice('');
     const result=authMode==='login'?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});
     if(result.error)setNotice(result.error.message);
-    else {setAuthOpen(false);setPassword('');setNotice(authMode==='signup'?'가입 요청이 완료되었습니다. 이메일 확인이 필요할 수 있습니다.':'로그인되었습니다.');}
+    else {setAuthOpen(false);setPassword('');setNotice(authMode==='signup'?'계정 생성 요청이 처리되었습니다.':'로그인되었습니다.');}
     setAuthBusy(false);
   }
   async function savePage(e:FormEvent) {
@@ -139,7 +145,7 @@ export default function WikiApp() {
     <header className="topbar">
       <a className="brand" href="./"><span className="brand-mark"><BookOpen size={21}/></span><span>MINEFUN<span className="brand-light"> WIKI</span><small>THE COMMUNITY KNOWLEDGE BASE</small></span></a>
       <div className="top-search"><Search size={18}/><input value={query} onChange={e=>{setQuery(e.target.value);setActive(null)}} placeholder="문서, 아이템, 명령어 검색..."/><kbd>검색</kbd></div>
-      <div className="top-actions">{user?<><span className="user-pill">{user.email?.split('@')[0]||'회원'}</span><button className="icon-button" onClick={signOut} title="로그아웃"><LogOut size={18}/></button></>:<button className="login-button" onClick={()=>setAuthOpen(true)}><LogIn size={17}/> 로그인</button>}<button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)}>{mobileNav?<X/>:<Menu/>}</button></div>
+      <div className="top-actions">{user?<><button className="top-link" onClick={()=>setRoute('shop')}><Package size={15}/> 상점</button>{adminVerified&&<button className="admin-top-link" onClick={()=>setRoute('admin')}><ShieldCheck size={15}/> ADMIN</button>}<span className="user-pill">{user.email?.split('@')[0]||'회원'}</span><button className="icon-button" onClick={signOut} title="로그아웃"><LogOut size={18}/></button></>:<button className="login-button" onClick={()=>setAuthOpen(true)}><LogIn size={17}/> 로그인</button>}<button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)}>{mobileNav?<X/>:<Menu/>}</button></div>
     </header>
     <div className="layout">
       <aside className={'sidebar '+(mobileNav?'sidebar-open':'')}>
@@ -153,7 +159,7 @@ export default function WikiApp() {
         <div className="breadcrumbs"><span>위키</span><ChevronRight size={14}/><span>{active?active.category:category}</span>{active&&<><ChevronRight size={14}/><b>{active.title}</b></>}</div>
         {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}<button>닫기</button></div>}
         {error&&<div className="error-box"><b>데이터베이스 연결이 아직 준비되지 않았습니다.</b><p>{error}</p><small>Supabase 프로젝트가 활성화되고 위키 테이블이 준비되면 문서 목록이 표시됩니다.</small></div>}
-        {active&&!editorOpen&&!historyOpen?<article className="article">
+        {route==='admin'&&adminVerified?<AdminPanel onClose={()=>setRoute('home')}/>:route==='shop'&&user?<ShopPanel userId={user.id} onClose={()=>setRoute('home')}/>:active&&!editorOpen&&!historyOpen?<article className="article">
           <div className="article-topline"><span className="tag">{active.category}</span><span className="updated"><Clock3 size={14}/> {dateText(active.updated_at)} 수정</span></div>
           <h1>{active.title}</h1><p className="article-summary">{active.summary}</p>
           <div className="article-toolbar"><span>MineFun Wiki 문서</span><div>{user&&<button className="subtle-button" onClick={()=>openHistory(active)}><History size={15}/> 수정 이력</button>}{user&&<button className="subtle-button" onClick={()=>openEdit(active)}><Pencil size={15}/> 편집</button>}</div></div>
