@@ -128,3 +128,25 @@ img,video,iframe,canvas{max-width:100%}
   .hero{padding:24px 16px}
   .hero h1{font-size:34px}
 }
+
+/* Community hub and advanced wiki editor */
+.community-hub{max-width:1120px;margin:0 auto;padding:22px 0 64px}
+.community-head{margin-bottom:22px}.community-head h1{font-size:clamp(30px,5vw,46px);margin:10px 0}.community-head p,.community-hint{color:var(--muted,#9b9ab0)}
+.community-tabs{display:flex;gap:8px;overflow-x:auto;padding:8px 0 16px;margin-bottom:14px;border-bottom:1px solid #29283a}
+.community-tabs button,.editor-tools button,.page-social-actions button{white-space:nowrap;border:1px solid #37354d;background:#171625;color:#deddf0;border-radius:10px;padding:10px 13px;cursor:pointer}
+.community-tabs button.active{background:#7627a9;border-color:#c04dff;color:white}.community-tabs i{font-style:normal;margin-left:6px;background:#ff4b9b;border-radius:20px;padding:1px 6px;font-size:11px}
+.community-card-panel{background:linear-gradient(145deg,#171625,#11101b);border:1px solid #343149;border-radius:18px;padding:22px;margin-bottom:18px;min-width:0}
+.community-card-panel h2,.page-discussion h2{display:flex;align-items:center;gap:10px;margin:0 0 18px;font-size:21px}
+.community-card-panel label{display:block;margin:14px 0;color:#c7c4d7}.community-card-panel input,.community-card-panel textarea,.community-card-panel select,.community-search input,.post-compose input,.post-compose textarea,.post-compose select,.comment-compose textarea{display:block;width:100%;margin-top:7px;padding:12px 13px;border:1px solid #39364f;border-radius:10px;background:#0d0c15;color:#f5f4ff;box-sizing:border-box}
+.profile-preview{display:flex;align-items:center;gap:12px;border:2px solid;border-radius:14px;padding:16px;margin-bottom:18px;background:#0c0b14}.profile-preview span{margin-left:auto;color:#aaa8bb;font-size:13px}
+.profile-options{display:grid;grid-template-columns:1fr 1fr;gap:14px}.profile-options input[type=color]{height:44px;padding:4px}
+.community-search{display:flex;gap:8px;margin-bottom:12px}.community-search button,.community-row button,.community-post button{display:inline-flex;align-items:center;gap:6px;border:1px solid #54436b;background:#21172d;color:#eee;border-radius:9px;padding:9px 12px;cursor:pointer}
+.community-row{display:flex;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px solid #302e40}.community-row span{margin-left:auto;color:#aaa8bb;font-size:13px}.community-row button{flex-shrink:0}
+.notification-row{display:flex;flex-direction:column;align-items:flex-start;width:100%;gap:5px;text-align:left;background:transparent;color:#eee;border:0;border-bottom:1px solid #302e40;padding:14px;cursor:pointer}.notification-row span,.notification-row small{color:#aaa8bb}.notification-row.unread{background:#21162d}
+.achievement-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.achievement-card{display:flex;flex-direction:column;gap:8px;border:1px solid #38354d;border-radius:13px;padding:15px;min-width:0}.achievement-card strong{font-size:26px}.achievement-card span,.achievement-card small{color:#aaa8bb}.achievement-card.locked{opacity:.55}.achievement-card.unlocked{border-color:#9b4dd0;background:#21162d}
+.post-compose{display:grid;gap:10px;padding:15px;border:1px solid #39364f;border-radius:14px;margin-bottom:20px}.post-compose .primary-button{justify-self:start}.community-post{padding:17px 0;border-bottom:1px solid #302e40}.community-post small,.page-comment small{color:#aaa8bb}.community-post h3{margin:8px 0}.community-post p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.community-hint{font-size:12px;margin-top:14px}.community-empty{padding:25px;color:#aaa8bb;text-align:center}
+.editor-tools{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.editor-tools button{padding:8px 11px;font-size:13px}.editor-preview{min-height:250px;padding:20px;border:1px solid #39364f;border-radius:12px;background:#11101b;color:#eee;overflow-wrap:anywhere}.editor-preview img{max-width:100%}
+.page-social-actions{display:flex;gap:8px;margin:20px 0}.page-discussion{margin-top:24px;padding-top:20px;border-top:1px solid #302e40}.comment-compose{display:grid;gap:10px}.comment-compose .primary-button{justify-self:start}.page-comment{padding:12px 0;border-bottom:1px solid #302e40}.page-comment p{white-space:pre-wrap}
+@media(max-width:700px){.community-hub{padding:14px 0 40px}.community-card-panel{padding:15px;border-radius:14px}.community-row{flex-wrap:wrap}.community-row span{margin-left:0;width:100%}.achievement-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.profile-options{grid-template-columns:1fr 1fr}.profile-preview{flex-wrap:wrap}.profile-preview span{margin-left:0;width:100%}.community-search{flex-direction:column}.community-search button{justify-content:center}.page-social-actions{flex-wrap:wrap}}
+@media(max-width:380px){.achievement-grid{grid-template-columns:1fr}.profile-options{grid-template-columns:1fr}}
