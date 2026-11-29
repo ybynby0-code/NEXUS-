@@ -86,6 +86,7 @@ export default function WikiApp() {
   const [commentDraft,setCommentDraft] = useState('');
   const [pageLiked,setPageLiked] = useState(false);
   const [pageBookmarked,setPageBookmarked] = useState(false);
+  const [pageSubscribed,setPageSubscribed] = useState(false);
 
   async function loadPages() {
     setLoading(true); setError('');
@@ -118,13 +119,16 @@ export default function WikiApp() {
     Promise.all([
       supabase.from('wiki_page_comments').select('*').eq('page_id',active.id).order('created_at',{ascending:false}).limit(50),
       supabase.from('wiki_page_likes').select('page_id').eq('page_id',active.id).eq('user_id',user.id).maybeSingle(),
-      supabase.from('wiki_page_bookmarks').select('page_id').eq('page_id',active.id).eq('user_id',user.id).maybeSingle()
-    ]).then(([comments,liked,bookmarked])=>{setPageComments(comments.data||[]);setPageLiked(!!liked.data);setPageBookmarked(!!bookmarked.data);});
+      supabase.from('wiki_page_bookmarks').select('page_id').eq('page_id',active.id).eq('user_id',user.id).maybeSingle(),
+      supabase.from('wiki_page_subscriptions').select('page_id').eq('page_id',active.id).eq('user_id',user.id).maybeSingle()
+     ]).then(([comments,liked,bookmarked,subscribed])=>{setPageComments(comments.data||[]);setPageLiked(!!liked.data);setPageBookmarked(!!bookmarked.data);setPageSubscribed(!!subscribed.data);});
   },[active?.id,user?.id]);
+  useEffect(()=>{if(active?.id)void supabase.rpc('increment_wiki_page_view',{page:active.id});},[active?.id]);
   function addEditorText(text:string){setContent(v=>v+(v?'\\n':'')+text+'\\n');}
   async function addPageComment(){if(!active||!user||!commentDraft.trim())return;const r=await supabase.from('wiki_page_comments').insert({page_id:active.id,user_id:user.id,body:commentDraft.trim()});if(r.error)setNotice(r.error.message);else{setCommentDraft('');const q=await supabase.from('wiki_page_comments').select('*').eq('page_id',active.id).order('created_at',{ascending:false}).limit(50);setPageComments(q.data||[]);}}
   async function togglePageLike(){if(!active||!user)return;const r=pageLiked?await supabase.from('wiki_page_likes').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_likes').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageLiked(!pageLiked);}
   async function toggleBookmark(){if(!active||!user)return;const r=pageBookmarked?await supabase.from('wiki_page_bookmarks').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_bookmarks').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageBookmarked(!pageBookmarked);}
+  async function togglePageSubscription(){if(!active||!user)return;const r=pageSubscribed?await supabase.from('wiki_page_subscriptions').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_subscriptions').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageSubscribed(!pageSubscribed);}
   const filtered = useMemo(()=>pages.filter(p=>(category==='전체 문서'||p.category===category)&&(!query||[p.title,p.summary,p.content].join(' ').toLowerCase().includes(query.toLowerCase()))),[pages,category,query]);
   const counts = useMemo(()=>Object.fromEntries(categories.map(c=>[c.name,c.name==='전체 문서'?pages.length:pages.filter(p=>p.category===c.name).length])),[pages]);
   function openNew() { const draft=user?localStorage.getItem('minefun-wiki-draft-'+user.id):null;let restored:any=null;try{restored=draft?JSON.parse(draft):null;}catch{}setEditing(null);setTitle(restored?.title||'');setDocCategory(restored?.docCategory||(category==='전체 문서'?'초보자 가이드':category));setSummary(restored?.summary||'');setContent(restored?.content||'');setEditorPreview(false);setEditorOpen(true);if(restored)setNotice('자동 저장된 임시 문서를 복원했습니다.'); }
@@ -195,7 +199,7 @@ export default function WikiApp() {
           <h1>{active.title}</h1><p className="article-summary">{active.summary}</p>
           <div className="article-toolbar"><span>MineFun Wiki 문서</span><div>{user&&<button className="subtle-button" onClick={()=>openHistory(active)}><History size={15}/> 수정 이력</button>}{user&&<button className="subtle-button" onClick={()=>openEdit(active)}><Pencil size={15}/> 편집</button>}</div></div>
           <div className="article-content" dangerouslySetInnerHTML={{__html:renderContent(active.content)}}/>
-          <div className="article-footer">이 문서는 MineFun 커뮤니티가 함께 작성합니다.</div><div className="page-social-actions">{user&&<><button onClick={togglePageLike}>{pageLiked?'♥ 추천 취소':'♡ 문서 추천'}</button><button onClick={toggleBookmark}>{pageBookmarked?'★ 즐겨찾기 해제':'☆ 즐겨찾기'}</button></>}</div><section className="page-discussion"><h2>문서 토론 / 댓글</h2>{user?<><div className="comment-compose"><textarea rows={3} value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} placeholder="문서에 대한 의견이나 보충 내용을 남겨주세요."/><button className="primary-button" onClick={addPageComment} disabled={!commentDraft.trim()}>댓글 등록</button></div>{pageComments.map(x=><article className="page-comment" key={x.id}><p>{x.body}</p><small>{dateText(x.created_at)}</small></article>)}</>:<p>로그인하면 댓글과 추천을 사용할 수 있습니다.</p>}</section>
+          <div className="article-footer">이 문서는 MineFun 커뮤니티가 함께 작성합니다.</div><div className="page-social-actions">{user&&<><button onClick={togglePageLike}>{pageLiked?'♥ 추천 취소':'♡ 문서 추천'}</button><button onClick={toggleBookmark}>{pageBookmarked?'★ 즐겨찾기 해제':'☆ 즐겨찾기'}</button><button onClick={togglePageSubscription}>{pageSubscribed?'구독 해제':'문서 수정 알림 구독'}</button></>}</div><section className="page-discussion"><h2>문서 토론 / 댓글</h2>{user?<><div className="comment-compose"><textarea rows={3} value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} placeholder="문서에 대한 의견이나 보충 내용을 남겨주세요."/><button className="primary-button" onClick={addPageComment} disabled={!commentDraft.trim()}>댓글 등록</button></div>{pageComments.map(x=><article className="page-comment" key={x.id}><p>{x.body}</p><small>{dateText(x.created_at)}</small></article>)}</>:<p>로그인하면 댓글과 추천을 사용할 수 있습니다.</p>}</section>
         </article>:historyOpen&&active?<section className="history-panel"><button className="back-link" onClick={()=>setHistoryOpen(false)}>← 문서로 돌아가기</button><h1><History/> 수정 이력</h1><p>{active.title} 문서의 이전 버전입니다.</p>{revisions.length?revisions.map(r=><div className="revision" key={r.id}><div><b>{r.title}</b><small>{dateText(r.created_at)} · {r.category}</small></div><button onClick={()=>restoreRevision(r)} disabled={!user}>이 버전 복구</button></div>):<div className="empty-state">저장된 수정 이력이 없습니다.</div>}</section>:editorOpen?<form className="editor" onSubmit={savePage}>
           <div className="editor-heading"><div><span className="eyebrow">WIKI EDITOR</span><h1>{editing?'문서 편집':'새 문서 작성'}</h1></div><button type="button" className="icon-button" onClick={()=>setEditorOpen(false)}><X/></button></div>
           <label>문서 제목<input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="예: MineFun 초보자 가이드"/></label>
