@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from './wikiClient';
 import AdminPanel from './AdminPanel';
 import ShopPanel from './ShopPanel';
+import CommunityHub from './CommunityHub';
 import { BookOpen, Search, Plus, Menu, X, LogIn, LogOut, Pencil, Clock3, ImagePlus, ChevronRight, Home, Gamepad2, Code2, Package, Terminal, Bug, History, ExternalLink, FileText, ShieldCheck } from 'lucide-react';
 
 type Page = { id:string; slug:string; title:string; category:string; summary:string|null; content:string; created_at:string; updated_at:string; views:number; created_by:string|null };
@@ -55,7 +56,7 @@ export default function WikiApp() {
   const [query,setQuery] = useState('');
   const [user,setUser] = useState<User|null>(null);
   const [adminVerified,setAdminVerified] = useState(false);
-  const [route,setRoute] = useState<'home'|'shop'|'admin'>('home');
+  const [route,setRoute] = useState<'home'|'shop'|'admin'|'community'>('home');
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState('');
   const [mobileNav,setMobileNav] = useState(false);
@@ -74,6 +75,11 @@ export default function WikiApp() {
   const [revisions,setRevisions] = useState<Revision[]>([]);
   const [historyOpen,setHistoryOpen] = useState(false);
   const [notice,setNotice] = useState('');
+  const [editorPreview,setEditorPreview] = useState(false);
+  const [pageComments,setPageComments] = useState<any[]>([]);
+  const [commentDraft,setCommentDraft] = useState('');
+  const [pageLiked,setPageLiked] = useState(false);
+  const [pageBookmarked,setPageBookmarked] = useState(false);
 
   async function loadPages() {
     setLoading(true); setError('');
@@ -95,15 +101,34 @@ export default function WikiApp() {
     const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{void syncSession(session);});
     return ()=>subscription.unsubscribe();
   },[]);
+  useEffect(()=>{
+    if(!editorOpen||!user)return;
+    const key='minefun-wiki-draft-'+user.id;
+    const timer=window.setTimeout(()=>localStorage.setItem(key,JSON.stringify({title,summary,content,docCategory,updatedAt:Date.now()})),500);
+    return ()=>window.clearTimeout(timer);
+  },[editorOpen,user,title,summary,content,docCategory]);
+  useEffect(()=>{
+    if(!active||!user)return;
+    Promise.all([
+      supabase.from('wiki_page_comments').select('*').eq('page_id',active.id).order('created_at',{ascending:false}).limit(50),
+      supabase.from('wiki_page_likes').select('page_id').eq('page_id',active.id).eq('user_id',user.id).maybeSingle(),
+      supabase.from('wiki_page_bookmarks').select('page_id').eq('page_id',active.id).eq('user_id',user.id).maybeSingle()
+    ]).then(([comments,liked,bookmarked])=>{setPageComments(comments.data||[]);setPageLiked(!!liked.data);setPageBookmarked(!!bookmarked.data);});
+  },[active?.id,user?.id]);
+  function addEditorText(text:string){setContent(v=>v+(v?'\\n':'')+text+'\\n');}
+  async function addPageComment(){if(!active||!user||!commentDraft.trim())return;const r=await supabase.from('wiki_page_comments').insert({page_id:active.id,user_id:user.id,body:commentDraft.trim()});if(r.error)setNotice(r.error.message);else{setCommentDraft('');const q=await supabase.from('wiki_page_comments').select('*').eq('page_id',active.id).order('created_at',{ascending:false}).limit(50);setPageComments(q.data||[]);}}
+  async function togglePageLike(){if(!active||!user)return;const r=pageLiked?await supabase.from('wiki_page_likes').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_likes').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageLiked(!pageLiked);}
+  async function toggleBookmark(){if(!active||!user)return;const r=pageBookmarked?await supabase.from('wiki_page_bookmarks').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_bookmarks').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageBookmarked(!pageBookmarked);}
   const filtered = useMemo(()=>pages.filter(p=>(category==='전체 문서'||p.category===category)&&(!query||[p.title,p.summary,p.content].join(' ').toLowerCase().includes(query.toLowerCase()))),[pages,category,query]);
   const counts = useMemo(()=>Object.fromEntries(categories.map(c=>[c.name,c.name==='전체 문서'?pages.length:pages.filter(p=>p.category===c.name).length])),[pages]);
   function openNew() { setEditing(null);setTitle('');setDocCategory(category==='전체 문서'?'초보자 가이드':category);setSummary('');setContent('');setEditorOpen(true); }
   function openEdit(page:Page) { setEditing(page);setTitle(page.title);setDocCategory(page.category);setSummary(page.summary||'');setContent(page.content);setEditorOpen(true); }
   async function submitAuth(e:FormEvent) {
     e.preventDefault();setAuthBusy(true);setNotice('');
-    const result=authMode==='login'?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password});
+    const result=authMode==='login'?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password,options:{data:{username:email.split('@')[0]}}});
     if(result.error)setNotice(result.error.message);
-    else {setAuthOpen(false);setPassword('');setNotice(authMode==='signup'?'계정 생성 요청이 처리되었습니다.':'로그인되었습니다.');}
+    else if(authMode==='signup'&&!result.data.session)setNotice('계정은 생성됐지만 이메일 확인이 아직 켜져 있습니다. Supabase Auth의 Email 설정에서 Confirm email을 OFF로 바꿔야 즉시 로그인됩니다.');
+    else {setAuthOpen(false);setPassword('');setNotice(authMode==='signup'?'회원가입 및 로그인이 완료되었습니다.':'로그인되었습니다.');}
     setAuthBusy(false);
   }
   async function savePage(e:FormEvent) {
@@ -112,7 +137,7 @@ export default function WikiApp() {
     const payload={title:title.trim(),slug:editing?.slug||slugify(title)+'-'+crypto.randomUUID().slice(0,8),category:docCategory,summary:summary.trim(),content,updated_by:user.id,updated_at:new Date().toISOString(),published:true};
     const result=editing?await supabase.from('wiki_pages').update(payload).eq('id',editing.id).select().single():await supabase.from('wiki_pages').insert({...payload,created_by:user.id}).select().single();
     if(result.error)setNotice('저장 실패: '+result.error.message);
-    else {setEditorOpen(false);await loadPages();setActive(result.data as Page);setNotice('문서를 저장했습니다.');}
+    else {if(user)localStorage.removeItem('minefun-wiki-draft-'+user.id);setEditorOpen(false);await loadPages();setActive(result.data as Page);setNotice('문서를 저장했습니다.');}
     setSaveBusy(false);
   }
   async function uploadImage(file?:File) {
@@ -145,7 +170,7 @@ export default function WikiApp() {
     <header className="topbar">
       <a className="brand" href="./"><span className="brand-mark"><BookOpen size={21}/></span><span>MINEFUN<span className="brand-light"> WIKI</span><small>THE COMMUNITY KNOWLEDGE BASE</small></span></a>
       <div className="top-search"><Search size={18}/><input value={query} onChange={e=>{setQuery(e.target.value);setActive(null)}} placeholder="문서, 아이템, 명령어 검색..."/><kbd>검색</kbd></div>
-      <div className="top-actions">{user?<><button className="top-link" onClick={()=>setRoute('shop')}><Package size={15}/> 상점</button>{adminVerified&&<button className="admin-top-link" onClick={()=>setRoute('admin')}><ShieldCheck size={15}/> ADMIN</button>}<span className="user-pill">{user.email?.split('@')[0]||'회원'}</span><button className="icon-button" onClick={signOut} title="로그아웃"><LogOut size={18}/></button></>:<button className="login-button" onClick={()=>setAuthOpen(true)}><LogIn size={17}/> 로그인</button>}<button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)}>{mobileNav?<X/>:<Menu/>}</button></div>
+      <div className="top-actions">{user?<><button className="top-link" onClick={()=>setRoute('community')}>커뮤니티</button><button className="top-link" onClick={()=>setRoute('shop')}><Package size={15}/> 상점</button>{adminVerified&&<button className="admin-top-link" onClick={()=>setRoute('admin')}><ShieldCheck size={15}/> ADMIN</button>}<span className="user-pill">{user.email?.split('@')[0]||'회원'}</span><button className="icon-button" onClick={signOut} title="로그아웃"><LogOut size={18}/></button></>:<button className="login-button" onClick={()=>setAuthOpen(true)}><LogIn size={17}/> 로그인</button>}<button className="mobile-menu" onClick={()=>setMobileNav(!mobileNav)}>{mobileNav?<X/>:<Menu/>}</button></div>
     </header>
     <div className="layout">
       <aside className={'sidebar '+(mobileNav?'sidebar-open':'')}>
@@ -159,12 +184,12 @@ export default function WikiApp() {
         <div className="breadcrumbs"><span>위키</span><ChevronRight size={14}/><span>{active?active.category:category}</span>{active&&<><ChevronRight size={14}/><b>{active.title}</b></>}</div>
         {notice&&<div className="notice" onClick={()=>setNotice('')}>{notice}<button>닫기</button></div>}
         {error&&<div className="error-box"><b>데이터베이스 연결이 아직 준비되지 않았습니다.</b><p>{error}</p><small>Supabase 프로젝트가 활성화되고 위키 테이블이 준비되면 문서 목록이 표시됩니다.</small></div>}
-        {route==='admin'&&adminVerified?<AdminPanel onClose={()=>setRoute('home')}/>:route==='shop'&&user?<ShopPanel userId={user.id} onClose={()=>setRoute('home')}/>:active&&!editorOpen&&!historyOpen?<article className="article">
+        {route==='admin'&&adminVerified?<AdminPanel onClose={()=>setRoute('home')}/>:route==='shop'&&user?<ShopPanel userId={user.id} onClose={()=>setRoute('home')}/>:route==='community'&&user?<CommunityHub userId={user.id} onClose={()=>setRoute('home')}/>:active&&!editorOpen&&!historyOpen?<article className="article">
           <div className="article-topline"><span className="tag">{active.category}</span><span className="updated"><Clock3 size={14}/> {dateText(active.updated_at)} 수정</span></div>
           <h1>{active.title}</h1><p className="article-summary">{active.summary}</p>
           <div className="article-toolbar"><span>MineFun Wiki 문서</span><div>{user&&<button className="subtle-button" onClick={()=>openHistory(active)}><History size={15}/> 수정 이력</button>}{user&&<button className="subtle-button" onClick={()=>openEdit(active)}><Pencil size={15}/> 편집</button>}</div></div>
           <div className="article-content" dangerouslySetInnerHTML={{__html:renderContent(active.content)}}/>
-          <div className="article-footer">이 문서는 MineFun 커뮤니티가 함께 작성합니다.</div>
+          <div className="article-footer">이 문서는 MineFun 커뮤니티가 함께 작성합니다.</div><div className="page-social-actions">{user&&<><button onClick={togglePageLike}>{pageLiked?'♥ 추천 취소':'♡ 문서 추천'}</button><button onClick={toggleBookmark}>{pageBookmarked?'★ 즐겨찾기 해제':'☆ 즐겨찾기'}</button></>}</div><section className="page-discussion"><h2>문서 토론 / 댓글</h2>{user?<><div className="comment-compose"><textarea rows={3} value={commentDraft} onChange={e=>setCommentDraft(e.target.value)} placeholder="문서에 대한 의견이나 보충 내용을 남겨주세요."/><button className="primary-button" onClick={addPageComment} disabled={!commentDraft.trim()}>댓글 등록</button></div>{pageComments.map(x=><article className="page-comment" key={x.id}><p>{x.body}</p><small>{dateText(x.created_at)}</small></article>)}</>:<p>로그인하면 댓글과 추천을 사용할 수 있습니다.</p>}</section>
         </article>:historyOpen&&active?<section className="history-panel"><button className="back-link" onClick={()=>setHistoryOpen(false)}>← 문서로 돌아가기</button><h1><History/> 수정 이력</h1><p>{active.title} 문서의 이전 버전입니다.</p>{revisions.length?revisions.map(r=><div className="revision" key={r.id}><div><b>{r.title}</b><small>{dateText(r.created_at)} · {r.category}</small></div><button onClick={()=>restoreRevision(r)} disabled={!user}>이 버전 복구</button></div>):<div className="empty-state">저장된 수정 이력이 없습니다.</div>}</section>:editorOpen?<form className="editor" onSubmit={savePage}>
           <div className="editor-heading"><div><span className="eyebrow">WIKI EDITOR</span><h1>{editing?'문서 편집':'새 문서 작성'}</h1></div><button type="button" className="icon-button" onClick={()=>setEditorOpen(false)}><X/></button></div>
           <label>문서 제목<input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="예: MineFun 초보자 가이드"/></label>
