@@ -124,7 +124,7 @@ export default function WikiApp() {
      ]).then(([comments,liked,bookmarked,subscribed])=>{setPageComments(comments.data||[]);setPageLiked(!!liked.data);setPageBookmarked(!!bookmarked.data);setPageSubscribed(!!subscribed.data);});
   },[active?.id,user?.id]);
   useEffect(()=>{if(active?.id)void supabase.rpc('increment_wiki_page_view',{page:active.id});},[active?.id]);
-  function addEditorText(text:string){setContent(v=>v+(v?'\\n':'')+text+'\\n');}
+  function addEditorText(text:string){setContent(v=>v+(v?'\n':'')+text+'\n');}
   async function addPageComment(){if(!active||!user||!commentDraft.trim())return;const r=await supabase.from('wiki_page_comments').insert({page_id:active.id,user_id:user.id,body:commentDraft.trim()});if(r.error)setNotice(r.error.message);else{setCommentDraft('');const q=await supabase.from('wiki_page_comments').select('*').eq('page_id',active.id).order('created_at',{ascending:false}).limit(50);setPageComments(q.data||[]);}}
   async function togglePageLike(){if(!active||!user)return;const r=pageLiked?await supabase.from('wiki_page_likes').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_likes').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageLiked(!pageLiked);}
   async function toggleBookmark(){if(!active||!user)return;const r=pageBookmarked?await supabase.from('wiki_page_bookmarks').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_bookmarks').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageBookmarked(!pageBookmarked);}
@@ -214,13 +214,13 @@ export default function WikiApp() {
             <button type="button" onClick={()=>addEditorText('- 목록 항목')}>목록</button>
             <button type="button" onClick={()=>addEditorText('1. 첫 번째 항목')}>번호 목록</button>
             <button type="button" onClick={()=>addEditorText('> 인용문')}>인용</button>
-            <button type="button" onClick={()=>addEditorText('```js\\n// 코드 입력\\n```')}>코드 블록</button>
+            <button type="button" onClick={()=>addEditorText('```js\n// 코드 입력\n```')}>코드 블록</button>
             <button type="button" onClick={()=>addEditorText('[링크 이름](https://example.com)')}>링크</button>
-            <button type="button" onClick={()=>addEditorText('| 항목 | 설명 |\\n|---|---|\\n| 값 | 내용 |')}>표</button>
+            <button type="button" onClick={()=>addEditorText('| 항목 | 설명 |\n|---|---|\n| 값 | 내용 |')}>표</button>
             <button type="button" onClick={()=>addEditorText('---')}>구분선</button>
             <button type="button" onClick={()=>setEditorPreview(!editorPreview)}>{editorPreview?'편집하기':'미리보기'}</button>
           </div>
-          {editorPreview?<div className="editor-preview" dangerouslySetInnerHTML={{__html:renderContent(content)}}/>:<label>본문 <span className="label-hint">Markdown 서식 · 표/코드/링크/이미지 지원</span><textarea required rows={18} value={content} onChange={e=>setContent(e.target.value)} placeholder={'# 개요\\n\\n문서 내용을 입력하세요.\\n\\n## 사용 방법\\n- 첫 번째 항목\\n- 두 번째 항목'}/></label>}
+          {editorPreview?<div className="editor-preview" dangerouslySetInnerHTML={{__html:renderContent(content)}}/>:<label>본문 <span className="label-hint">Markdown 서식 · 표/코드/링크/이미지 지원</span><textarea required rows={18} value={content} onChange={e=>setContent(e.target.value)} placeholder={'# 개요\n\n문서 내용을 입력하세요.\n\n## 사용 방법\n- 첫 번째 항목\n- 두 번째 항목'}/></label>}
           <div className="editor-bottom"><label className="upload-button"><ImagePlus size={16}/> 이미지 첨부<input type="file" accept="image/*" onChange={e=>uploadImage(e.target.files?.[0])}/></label><span>이미지 최대 8MB</span><button className="primary-button" disabled={saveBusy}>{saveBusy?'저장 중...':'문서 저장'}</button></div>
         </form>:<section className="home-view">
           <div className="hero"><div className="hero-copy"><div className="hero-kicker"><span className="pulse-dot"/> COMMUNITY KNOWLEDGE BASE</div><h1>MineFun의 모든 지식,<br/><em>한곳에서.</em></h1><p>플레이 방법부터 아이템, 명령어와 개발 API까지.<br/>플레이어가 직접 만들고 함께 완성하는 MineFun 위키입니다.</p><div className="hero-buttons"><button className="hero-primary" onClick={()=>{document.querySelector<HTMLInputElement>('.top-search input')?.focus()}}><Search size={17}/> 문서 검색하기</button>{user?<button className="hero-secondary" onClick={openNew}><Plus size={17}/> 문서 작성</button>:<button className="hero-secondary" onClick={()=>setAuthOpen(true)}>참여하기 <ChevronRight size={16}/></button>}</div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="floating-card card-a"><Package/><span>ITEM DATABASE</span><b>아이템 도감</b></div><div className="floating-card card-b"><Code2/><span>DEVELOPER API</span><b>개발 문서</b></div><div className="book-visual"><BookOpen size={82} strokeWidth={1.15}/><i/></div><div className="art-caption">KNOWLEDGE / SHARED</div></div></div>
