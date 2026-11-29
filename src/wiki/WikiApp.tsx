@@ -121,7 +121,7 @@ export default function WikiApp() {
   async function toggleBookmark(){if(!active||!user)return;const r=pageBookmarked?await supabase.from('wiki_page_bookmarks').delete().eq('page_id',active.id).eq('user_id',user.id):await supabase.from('wiki_page_bookmarks').insert({page_id:active.id,user_id:user.id});if(r.error)setNotice(r.error.message);else setPageBookmarked(!pageBookmarked);}
   const filtered = useMemo(()=>pages.filter(p=>(category==='전체 문서'||p.category===category)&&(!query||[p.title,p.summary,p.content].join(' ').toLowerCase().includes(query.toLowerCase()))),[pages,category,query]);
   const counts = useMemo(()=>Object.fromEntries(categories.map(c=>[c.name,c.name==='전체 문서'?pages.length:pages.filter(p=>p.category===c.name).length])),[pages]);
-  function openNew() { setEditing(null);setTitle('');setDocCategory(category==='전체 문서'?'초보자 가이드':category);setSummary('');setContent('');setEditorOpen(true); }
+  function openNew() { const draft=user?localStorage.getItem('minefun-wiki-draft-'+user.id):null;let restored:any=null;try{restored=draft?JSON.parse(draft):null;}catch{}setEditing(null);setTitle(restored?.title||'');setDocCategory(restored?.docCategory||(category==='전체 문서'?'초보자 가이드':category));setSummary(restored?.summary||'');setContent(restored?.content||'');setEditorPreview(false);setEditorOpen(true);if(restored)setNotice('자동 저장된 임시 문서를 복원했습니다.'); }
   function openEdit(page:Page) { setEditing(page);setTitle(page.title);setDocCategory(page.category);setSummary(page.summary||'');setContent(page.content);setEditorOpen(true); }
   async function submitAuth(e:FormEvent) {
     e.preventDefault();setAuthBusy(true);setNotice('');
@@ -195,7 +195,22 @@ export default function WikiApp() {
           <label>문서 제목<input required maxLength={100} value={title} onChange={e=>setTitle(e.target.value)} placeholder="예: MineFun 초보자 가이드"/></label>
           <label>카테고리<select value={docCategory} onChange={e=>setDocCategory(e.target.value)}>{categories.slice(1).map(c=><option key={c.name}>{c.name}</option>)}</select></label>
           <label>요약<input maxLength={180} value={summary} onChange={e=>setSummary(e.target.value)} placeholder="문서 내용을 한 줄로 소개하세요."/></label>
-          <label>본문 <span className="label-hint">간단한 Markdown 지원 · # 제목, **굵게**, `코드`, 링크</span><textarea required rows={16} value={content} onChange={e=>setContent(e.target.value)} placeholder={'# 개요\n\n문서 내용을 입력하세요.\n\n## 사용 방법\n- 첫 번째 항목\n- 두 번째 항목'}/></label>
+          <div className="editor-tools">
+            <button type="button" onClick={()=>addEditorText('## 새 제목')}>H2</button>
+            <button type="button" onClick={()=>addEditorText('**굵은 글씨**')}>굵게</button>
+            <button type="button" onClick={()=>addEditorText('*기울임*')}>기울임</button>
+            <button type="button" onClick={()=>addEditorText('~~취소선~~')}>취소선</button>
+            <button type="button" onClick={()=>addEditorText('`인라인 코드`')}>인라인 코드</button>
+            <button type="button" onClick={()=>addEditorText('- 목록 항목')}>목록</button>
+            <button type="button" onClick={()=>addEditorText('1. 첫 번째 항목')}>번호 목록</button>
+            <button type="button" onClick={()=>addEditorText('> 인용문')}>인용</button>
+            <button type="button" onClick={()=>addEditorText('```js\\n// 코드 입력\\n```')}>코드 블록</button>
+            <button type="button" onClick={()=>addEditorText('[링크 이름](https://example.com)')}>링크</button>
+            <button type="button" onClick={()=>addEditorText('| 항목 | 설명 |\\n|---|---|\\n| 값 | 내용 |')}>표</button>
+            <button type="button" onClick={()=>addEditorText('---')}>구분선</button>
+            <button type="button" onClick={()=>setEditorPreview(!editorPreview)}>{editorPreview?'편집하기':'미리보기'}</button>
+          </div>
+          {editorPreview?<div className="editor-preview" dangerouslySetInnerHTML={{__html:renderContent(content)}}/>:<label>본문 <span className="label-hint">Markdown 서식 · 표/코드/링크/이미지 지원</span><textarea required rows={18} value={content} onChange={e=>setContent(e.target.value)} placeholder={'# 개요\\n\\n문서 내용을 입력하세요.\\n\\n## 사용 방법\\n- 첫 번째 항목\\n- 두 번째 항목'}/></label>}
           <div className="editor-bottom"><label className="upload-button"><ImagePlus size={16}/> 이미지 첨부<input type="file" accept="image/*" onChange={e=>uploadImage(e.target.files?.[0])}/></label><span>이미지 최대 8MB</span><button className="primary-button" disabled={saveBusy}>{saveBusy?'저장 중...':'문서 저장'}</button></div>
         </form>:<section className="home-view">
           <div className="hero"><div className="hero-copy"><div className="hero-kicker"><span className="pulse-dot"/> COMMUNITY KNOWLEDGE BASE</div><h1>MineFun의 모든 지식,<br/><em>한곳에서.</em></h1><p>플레이 방법부터 아이템, 명령어와 개발 API까지.<br/>플레이어가 직접 만들고 함께 완성하는 MineFun 위키입니다.</p><div className="hero-buttons"><button className="hero-primary" onClick={()=>{document.querySelector<HTMLInputElement>('.top-search input')?.focus()}}><Search size={17}/> 문서 검색하기</button>{user?<button className="hero-secondary" onClick={openNew}><Plus size={17}/> 문서 작성</button>:<button className="hero-secondary" onClick={()=>setAuthOpen(true)}>참여하기 <ChevronRight size={16}/></button>}</div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="floating-card card-a"><Package/><span>ITEM DATABASE</span><b>아이템 도감</b></div><div className="floating-card card-b"><Code2/><span>DEVELOPER API</span><b>개발 문서</b></div><div className="book-visual"><BookOpen size={82} strokeWidth={1.15}/><i/></div><div className="art-caption">KNOWLEDGE / SHARED</div></div></div>
