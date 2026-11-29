@@ -24,18 +24,32 @@ const categories = [
 const dateText = (value:string) => new Date(value).toLocaleDateString('ko-KR',{year:'numeric',month:'short',day:'numeric'});
 const slugify = (value:string) => value.toLowerCase().trim().replace(/[^a-z0-9가-힣]+/g,'-').replace(/^-|-$/g,'').slice(0,70) || 'wiki-page';
 function renderContent(source:string) {
-  return source.split('\n').map((line,i) => {
-    const safe = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    if (/^### /.test(line)) return '<h3>'+safe.slice(4)+'</h3>';
-    if (/^## /.test(line)) return '<h2>'+safe.slice(3)+'</h2>';
-    if (/^# /.test(line)) return '<h1>'+safe.slice(2)+'</h1>';
-    if (/^> /.test(line)) return '<blockquote>'+safe.slice(2)+'</blockquote>';
-    if (/^- /.test(line)) return '<p class="wiki-list">• '+safe.slice(2)+'</p>';
-    if (/^\`\`\`/.test(line)) return '<div class="code-line">';
-    if (!line.trim()) return '<div class="content-gap"></div>';
-    const formatted = safe.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\`(.*?)\`/g,'<code>$1</code>').replace(/(https?:\/\/[^\s]+)/g,'<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
-    return '<p>'+formatted+'</p>';
-  }).join('');
+  const escapeHtml = (value:string) => value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const lines = source.split('\\n');
+  const output:string[] = [];
+  let codeMode = false;
+  let codeLines:string[] = [];
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      if (codeMode) { output.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>'); codeLines=[]; codeMode=false; }
+      else codeMode=true;
+      continue;
+    }
+    if (codeMode) { codeLines.push(line); continue; }
+    const safe = escapeHtml(line);
+    if (/^### /.test(line)) { output.push('<h3>'+safe.slice(4)+'</h3>'); continue; }
+    if (/^## /.test(line)) { output.push('<h2>'+safe.slice(3)+'</h2>'); continue; }
+    if (/^# /.test(line)) { output.push('<h1>'+safe.slice(2)+'</h1>'); continue; }
+    if (/^> /.test(line)) { output.push('<blockquote>'+safe.slice(2)+'</blockquote>'); continue; }
+    if (/^- /.test(line)) { output.push('<p class="wiki-list">• '+safe.slice(2)+'</p>'); continue; }
+    if (!line.trim()) { output.push('<div class="content-gap"></div>'); continue; }
+    let formatted = safe.replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<img src="$2" alt="$1" loading="lazy" />');
+    formatted = formatted.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    formatted = formatted.replace(/\\*\\*(.*?)\\*\\*/g,'<strong>$1</strong>').replace(/`(.*?)`/g,'<code>$1</code>').replace(/(^|\\s)(https?:\\/\\/[^\\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+    output.push('<p>'+formatted+'</p>');
+  }
+  if (codeMode) output.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>');
+  return output.join('');
 }
 export default function WikiApp() {
   const [pages,setPages] = useState<Page[]>([]);
@@ -89,7 +103,7 @@ export default function WikiApp() {
   async function savePage(e:FormEvent) {
     e.preventDefault();if(!user){setAuthOpen(true);return;} if(!title.trim()||!content.trim())return;
     setSaveBusy(true);setNotice('');
-    const payload={title:title.trim(),slug:slugify(title),category:docCategory,summary:summary.trim(),content,updated_by:user.id,updated_at:new Date().toISOString(),published:true};
+    const payload={title:title.trim(),slug:editing?.slug||slugify(title)+'-'+crypto.randomUUID().slice(0,8),category:docCategory,summary:summary.trim(),content,updated_by:user.id,updated_at:new Date().toISOString(),published:true};
     const result=editing?await supabase.from('wiki_pages').update(payload).eq('id',editing.id).select().single():await supabase.from('wiki_pages').insert({...payload,created_by:user.id}).select().single();
     if(result.error)setNotice('저장 실패: '+result.error.message);
     else {setEditorOpen(false);await loadPages();setActive(result.data as Page);setNotice('문서를 저장했습니다.');}
@@ -114,7 +128,7 @@ export default function WikiApp() {
   }
   async function restoreRevision(rev:Revision) {
     if(!active||!user)return;
-    const {error}=await supabase.from('wiki_pages').update({title:rev.title,slug:slugify(rev.title),content:rev.content,category:rev.category,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',active.id);
+    const {error}=await supabase.from('wiki_pages').update({title:rev.title,slug:active.slug,content:rev.content,category:rev.category,updated_by:user.id,updated_at:new Date().toISOString()}).eq('id',active.id);
     if(error)setNotice('복구 실패: '+error.message);
     else {setHistoryOpen(false);await loadPages();setNotice('선택한 수정 이력으로 복구했습니다.');}
   }
