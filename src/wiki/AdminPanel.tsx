@@ -31,7 +31,8 @@ export default function AdminPanel({onClose}:{onClose:()=>void}) {
     supabase.from('wiki_coin_transactions').select('*').order('created_at',{ascending:false}).limit(100),
     supabase.from('wiki_pages').select('id,title,slug,published,views,updated_at').order('updated_at',{ascending:false}).limit(100),
     supabase.from('wiki_wallets').select('coins'),
-     supabase.from('wiki_events').select('*').order('created_at',{ascending:false})
+     supabase.from('wiki_events').select('*').order('created_at',{ascending:false}),
+    supabase.from('wiki_profiles').select('user_id,username,xp,contribution_points').order('xp',{ascending:false}).limit(100)
    ]);
    if(u.error)throw u.error;
    setUsers(u.data||[]);setItems(i.data||[]);setOrders(o.data||[]);setAnn(a.data||[]);setReports(r.data||[]);setLogs(l.data||[]);setTxs(t.data||[]);setPages(p.data||[]);
