@@ -14,7 +14,10 @@ export default function CommunityHub({userId,onClose}:{userId:string;onClose:()=
   supabase.from('wiki_profiles').select('user_id,username,xp,contribution_points').order('xp',{ascending:false}).limit(50),
   supabase.from('wiki_community_posts').select('*').order('created_at',{ascending:false}).limit(40),
   supabase.from('wiki_events').select('*').eq('active',true).order('created_at',{ascending:false}),
-  supabase.from('wiki_community_comments').select('*').order('created_at',{ascending:true}).limit(200)
+  supabase.from('wiki_community_comments').select('*').order('created_at',{ascending:true}).limit(200),
+  supabase.from('wiki_direct_messages').select('*').or('sender_id.eq.'+userId+',recipient_id.eq.'+userId).order('created_at',{ascending:true}).limit(200),
+  supabase.from('wiki_user_blocks').select('*').eq('blocker_id',userId),
+  supabase.from('wiki_user_presence').select('status').eq('user_id',userId).maybeSingle()
  ]);setData({profile:p.data,friends:f.data||[],notifications:n.data||[],achievements:(a.data||[]).map((x:any)=>({...x,unlocked:(ua.data||[]).some((u:any)=>u.achievement_id===x.id)})),ranking:r.data||[],posts:posts.data||[],events:events.data||[]});setComments(commentsResult.data||[]);setMessages(dms.data||[]);setBlocks(blocked.data||[]);if(pres.data)setPresence(pres.data.status);if(p.data){setUsername(p.data.username);setBio(p.data.bio||'');setColor(p.data.name_color||'#f5f5ff');setBorder(p.data.profile_border||'none');setAvatar(p.data.avatar_url||'');}}
  useEffect(()=>{void load()},[userId]);
  async function act(fn:()=>any,ok:string){setBusy(true);setNotice('');const r=await fn();if(r.error)setNotice(r.error.message);else{setNotice(ok);await load()}setBusy(false)}
