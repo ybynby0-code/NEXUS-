@@ -24,20 +24,20 @@ const slugify = (value:string) => value.toLowerCase().trim().replace(/[^a-z0-9�
 function renderContent(source:string) {
   const escapeHtml=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const inline=(value:string)=>escapeHtml(value)
-    .replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,'<img src="$2" alt="$1" loading="lazy" />')
-    .replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-    .replace(/\\*\\*(.*?)\\*\\*/g,'<strong>$1</strong>')
+    .replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,'<img src="$2" alt="$1" loading="lazy" />')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
     .replace(/~~(.*?)~~/g,'<del>$1</del>')
-    .replace(/\\*(.*?)\\*/g,'<em>$1</em>')
+    .replace(/\*(.*?)\*/g,'<em>$1</em>')
     .replace(/`([^`]+)`/g,'<code>$1</code>')
-    .replace(/(^|\\s)(https?:\\/\\/[^\\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
-  const lines=source.split('\\n'),out:string[]=[];let code=false,codeLines:string[]=[];
+    .replace(/(^|\s)(https?:\/\/[^\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  const lines=source.split('\n'),out:string[]=[];let code=false,codeLines:string[]=[];
   for(let i=0;i<lines.length;i++){
     const line=lines[i];
-    if(line.startsWith('```')){if(code){out.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>');codeLines=[];code=false;}else code=true;continue;}
+    if(line.startsWith('```')){if(code){out.push('<pre><code>'+codeLines.map(escapeHtml).join('\n')+'</code></pre>');codeLines=[];code=false;}else code=true;continue;}
     if(code){codeLines.push(line);continue;}
-    if(/^\\|.*\\|$/.test(line)&&i+1<lines.length&&/^\\|?[-: |]+\\|?$/.test(lines[i+1])) {
-      const rows:string[][]=[];while(i<lines.length&&/^\\|.*\\|$/.test(lines[i])){if(!/^\\|?[-: |]+\\|?$/.test(lines[i]))rows.push(lines[i].split('|').slice(1,-1).map(x=>x.trim()));i++;}
+    if(/^\|.*\|$/.test(line)&&i+1<lines.length&&/^\|?[-: |]+\|?$/.test(lines[i+1])) {
+      const rows:string[][]=[];while(i<lines.length&&/^\|.*\|$/.test(lines[i])){if(!/^\|?[-: |]+\|?$/.test(lines[i]))rows.push(lines[i].split('|').slice(1,-1).map(x=>x.trim()));i++;}
       i--;if(rows.length){out.push('<div class="wiki-table-wrap"><table><thead><tr>'+rows[0].map(x=>'<th>'+inline(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(1).map(row=>'<tr>'+row.map(x=>'<td>'+inline(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');}continue;
     }
     if(/^### /.test(line)){out.push('<h3>'+inline(line.slice(4))+'</h3>');continue;}
@@ -45,14 +45,14 @@ function renderContent(source:string) {
     if(/^# /.test(line)){out.push('<h1>'+inline(line.slice(2))+'</h1>');continue;}
     if(/^---+$/.test(line.trim())){out.push('<hr/>');continue;}
     if(/^> /.test(line)){out.push('<blockquote>'+inline(line.slice(2))+'</blockquote>');continue;}
-    if(/^- \\[ \\]/.test(line)){out.push('<p class="wiki-list">☐ '+inline(line.slice(6))+'</p>');continue;}
-    if(/^- \\[x\\]/i.test(line)){out.push('<p class="wiki-list">☑ '+inline(line.slice(6))+'</p>');continue;}
+    if(/^- \[ \]/.test(line)){out.push('<p class="wiki-list">☐ '+inline(line.slice(6))+'</p>');continue;}
+    if(/^- \[x\]/i.test(line)){out.push('<p class="wiki-list">☑ '+inline(line.slice(6))+'</p>');continue;}
     if(/^- /.test(line)){out.push('<p class="wiki-list">• '+inline(line.slice(2))+'</p>');continue;}
-    if(/^\\d+\\. /.test(line)){out.push('<p class="wiki-list">'+inline(line)+'</p>');continue;}
+    if(/^\d+\. /.test(line)){out.push('<p class="wiki-list">'+inline(line)+'</p>');continue;}
     if(!line.trim()){out.push('<div class="content-gap"></div>');continue;}
     out.push('<p>'+inline(line)+'</p>');
   }
-  if(code)out.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>');
+  if(code)out.push('<pre><code>'+codeLines.map(escapeHtml).join('\n')+'</code></pre>');
   return out.join('');
 }
 export default function WikiApp() {
