@@ -22,32 +22,38 @@ const categories = [
 const dateText = (value:string) => new Date(value).toLocaleDateString('ko-KR',{year:'numeric',month:'short',day:'numeric'});
 const slugify = (value:string) => value.toLowerCase().trim().replace(/[^a-z0-9가-힣]+/g,'-').replace(/^-|-$/g,'').slice(0,70) || 'wiki-page';
 function renderContent(source:string) {
-  const escapeHtml = (value:string) => value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const lines = source.split('\n');
-  const output:string[] = [];
-  let codeMode = false;
-  let codeLines:string[] = [];
-  for (const line of lines) {
-    if (line.slice(0,3) === String.fromCharCode(96,96,96)) {
-      if (codeMode) { output.push('<pre><code>'+codeLines.map(escapeHtml).join('\n')+'</code></pre>'); codeLines=[]; codeMode=false; }
-      else codeMode=true;
-      continue;
+  const escapeHtml=(value:string)=>value.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const inline=(value:string)=>escapeHtml(value)
+    .replace(/!\\[([^\\]]*)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,'<img src="$2" alt="$1" loading="lazy" />')
+    .replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\s)]+)\\)/g,'<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\\*\\*(.*?)\\*\\*/g,'<strong>$1</strong>')
+    .replace(/~~(.*?)~~/g,'<del>$1</del>')
+    .replace(/\\*(.*?)\\*/g,'<em>$1</em>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/(^|\\s)(https?:\\/\\/[^\\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  const lines=source.split('\\n'),out:string[]=[];let code=false,codeLines:string[]=[];
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(line.startsWith('```')){if(code){out.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>');codeLines=[];code=false;}else code=true;continue;}
+    if(code){codeLines.push(line);continue;}
+    if(/^\\|.*\\|$/.test(line)&&i+1<lines.length&&/^\\|?[-: |]+\\|?$/.test(lines[i+1])) {
+      const rows:string[][]=[];while(i<lines.length&&/^\\|.*\\|$/.test(lines[i])){if(!/^\\|?[-: |]+\\|?$/.test(lines[i]))rows.push(lines[i].split('|').slice(1,-1).map(x=>x.trim()));i++;}
+      i--;if(rows.length){out.push('<div class="wiki-table-wrap"><table><thead><tr>'+rows[0].map(x=>'<th>'+inline(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(1).map(row=>'<tr>'+row.map(x=>'<td>'+inline(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');}continue;
     }
-    if (codeMode) { codeLines.push(line); continue; }
-    const safe = escapeHtml(line);
-    if (/^### /.test(line)) { output.push('<h3>'+safe.slice(4)+'</h3>'); continue; }
-    if (/^## /.test(line)) { output.push('<h2>'+safe.slice(3)+'</h2>'); continue; }
-    if (/^# /.test(line)) { output.push('<h1>'+safe.slice(2)+'</h1>'); continue; }
-    if (/^> /.test(line)) { output.push('<blockquote>'+safe.slice(2)+'</blockquote>'); continue; }
-    if (/^- /.test(line)) { output.push('<p class="wiki-list">• '+safe.slice(2)+'</p>'); continue; }
-    if (!line.trim()) { output.push('<div class="content-gap"></div>'); continue; }
-    let formatted = safe.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" loading="lazy" />');
-    formatted = formatted.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-    formatted = formatted.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/(^|\s)(https?:\/\/[^\s<]+)/g,'$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
-    output.push('<p>'+formatted+'</p>');
+    if(/^### /.test(line)){out.push('<h3>'+inline(line.slice(4))+'</h3>');continue;}
+    if(/^## /.test(line)){out.push('<h2>'+inline(line.slice(3))+'</h2>');continue;}
+    if(/^# /.test(line)){out.push('<h1>'+inline(line.slice(2))+'</h1>');continue;}
+    if(/^---+$/.test(line.trim())){out.push('<hr/>');continue;}
+    if(/^> /.test(line)){out.push('<blockquote>'+inline(line.slice(2))+'</blockquote>');continue;}
+    if(/^- \\[ \\]/.test(line)){out.push('<p class="wiki-list">☐ '+inline(line.slice(6))+'</p>');continue;}
+    if(/^- \\[x\\]/i.test(line)){out.push('<p class="wiki-list">☑ '+inline(line.slice(6))+'</p>');continue;}
+    if(/^- /.test(line)){out.push('<p class="wiki-list">• '+inline(line.slice(2))+'</p>');continue;}
+    if(/^\\d+\\. /.test(line)){out.push('<p class="wiki-list">'+inline(line)+'</p>');continue;}
+    if(!line.trim()){out.push('<div class="content-gap"></div>');continue;}
+    out.push('<p>'+inline(line)+'</p>');
   }
-  if (codeMode) output.push('<pre><code>'+codeLines.map(escapeHtml).join('\n')+'</code></pre>');
-  return output.join('');
+  if(code)out.push('<pre><code>'+codeLines.map(escapeHtml).join('\\n')+'</code></pre>');
+  return out.join('');
 }
 export default function WikiApp() {
   const [pages,setPages] = useState<Page[]>([]);
