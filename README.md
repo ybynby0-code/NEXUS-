@@ -18,3 +18,9 @@ Authentication and live database operations are not yet wired into the UI. The s
 
 ## GitHub Pages deployment
 This site is built with the `Deploy NEXUS to GitHub Pages` workflow. GitHub Pages source must be set to **GitHub Actions** so the generated `dist/` artifact is published instead of the repository source files.
+
+
+## MineFun Wiki
+- Separate community wiki entry: `wiki/index.html`
+- Public site path: `https://ybynby0-code.github.io/NEXUS-/wiki/`
+- Wiki data, authentication, revision history, and image storage use the existing Supabase project `Ghgg`.
