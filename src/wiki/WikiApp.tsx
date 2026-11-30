@@ -91,11 +91,16 @@ export default function WikiApp() {
   const [pageSubscribed,setPageSubscribed] = useState(false);
 
   async function loadPages() {
-    setLoading(true); setError('');
-    const {data,error} = await supabase.from('wiki_pages').select('*').eq('published',true).order('updated_at',{ascending:false});
-    if (error) setError(error.message);
-    else setPages((data||[]) as Page[]);
-    setLoading(false);
+    setLoading(true);setError('');
+    try {
+      const {data,error}=await supabase.from('wiki_pages').select('*').eq('published',true).order('updated_at',{ascending:false});
+      if(error)throw error;
+      setPages((data||[]) as Page[]);
+    } catch(error) {
+      setError(error instanceof Error?error.message:'문서 목록을 불러오지 못했습니다.');
+    } finally {
+      setLoading(false);
+    }
   }
   useEffect(() => {
     loadPages();
@@ -136,17 +141,33 @@ export default function WikiApp() {
   function openNew() { const draft=user?localStorage.getItem('minefun-wiki-draft-'+user.id):null;let restored:any=null;try{restored=draft?JSON.parse(draft):null;}catch{}setEditing(null);setTitle(restored?.title||'');setDocCategory(restored?.docCategory||(category==='전체 문서'?'초보자 가이드':category));setSummary(restored?.summary||'');setContent(restored?.content||'');setTagInput((restored?.tags||[]).join(', '));setCoverImageUrl(restored?.coverImageUrl||'');setEditorPreview(false);setEditorOpen(true);if(restored)setNotice('자동 저장된 임시 문서를 복원했습니다.'); }
   function openEdit(page:Page) { setEditing(page);setTitle(page.title);setDocCategory(page.category);setSummary(page.summary||'');setContent(page.content);setTagInput((page as any).tags?.join(', ')||'');setCoverImageUrl((page as any).cover_image_url||'');setEditorPreview(false);setEditorOpen(true); }
   async function submitAuth(e:FormEvent) {
-    e.preventDefault();setAuthBusy(true);setNotice('');
-    const result=authMode==='login'?await supabase.auth.signInWithPassword({email,password}):await supabase.auth.signUp({email,password,options:{data:{username:email.split('@')[0]}}});
-    if(result.error)setNotice(result.error.message);
-    else if(authMode==='signup'&&!result.data.session)setNotice('계정은 생성됐지만 이메일 확인이 아직 켜져 있습니다. Supabase Auth의 Email 설정에서 Confirm email을 OFF로 바꿔야 즉시 로그인됩니다.');
-    else {setAuthOpen(false);setPassword('');setNotice(authMode==='signup'?'회원가입 및 로그인이 완료되었습니다.':'로그인되었습니다.');}
-    setAuthBusy(false);
+    e.preventDefault();
+    if(authBusy)return;
+    setAuthBusy(true);setNotice('');
+    const normalizedEmail=email.trim().toLowerCase();
+    try {
+      if(!normalizedEmail||!password){setNotice('이메일과 비밀번호를 입력해 주세요.');return;}
+      if(authMode==='signup'&&password.length<6){setNotice('비밀번호는 6자 이상 입력해 주세요.');return;}
+      let result=authMode==='login'
+        ? await supabase.auth.signInWithPassword({email:normalizedEmail,password})
+        : await supabase.auth.signUp({email:normalizedEmail,password,options:{data:{username:normalizedEmail.split('@')[0]}}});
+      if(result.error){setNotice(result.error.message);return;}
+      if(authMode==='signup'&&!result.data.session){
+        const login=await supabase.auth.signInWithPassword({email:normalizedEmail,password});
+        if(login.error){setNotice('계정 생성은 응답됐지만 자동 로그인에 실패했습니다. '+login.error.message);return;}
+      }
+      setAuthOpen(false);setPassword('');
+      setNotice(authMode==='signup'?'회원가입 및 로그인이 완료되었습니다.':'로그인되었습니다.');
+    } catch(error) {
+      setNotice('인증 처리 중 오류가 발생했습니다: '+(error instanceof Error?error.message:'알 수 없는 오류'));
+    } finally {
+      setAuthBusy(false);
+    }
   }
   async function savePage(e:FormEvent) {
     e.preventDefault();if(!user){setAuthOpen(true);return;} if(!title.trim()||!content.trim())return;
     setSaveBusy(true);setNotice('');
-    const words=content.trim().split(/\\s+/).filter(Boolean).length;const payload={title:title.trim(),slug:editing?.slug||slugify(title)+'-'+crypto.randomUUID().slice(0,8),category:docCategory,summary:summary.trim(),content,tags:[...new Set(tagInput.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean))].slice(0,12),cover_image_url:coverImageUrl.trim()||null,reading_time:Math.max(1,Math.ceil(words/220)),updated_by:user.id,updated_at:new Date().toISOString(),published:true};
+    const words=content.trim().split(/\s+/).filter(Boolean).length;const payload={title:title.trim(),slug:editing?.slug||slugify(title)+'-'+crypto.randomUUID().slice(0,8),category:docCategory,summary:summary.trim(),content,tags:[...new Set(tagInput.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean))].slice(0,12),cover_image_url:coverImageUrl.trim()||null,reading_time:Math.max(1,Math.ceil(words/220)),updated_by:user.id,updated_at:new Date().toISOString(),published:true};
     const result=editing?await supabase.from('wiki_pages').update(payload).eq('id',editing.id).select().single():await supabase.from('wiki_pages').insert({...payload,created_by:user.id}).select().single();
     if(result.error)setNotice('저장 실패: '+result.error.message);
     else {if(user)localStorage.removeItem('minefun-wiki-draft-'+user.id);setEditorOpen(false);await loadPages();setActive(result.data as Page);setNotice('문서를 저장했습니다.');}
