@@ -115,7 +115,7 @@ export default function WikiApp() {
     const key='minefun-wiki-draft-'+user.id;
     const timer=window.setTimeout(()=>localStorage.setItem(key,JSON.stringify({title,summary,content,docCategory,tags:tagInput.split(',').map(x=>x.trim()).filter(Boolean),coverImageUrl,updatedAt:Date.now()})),500);
     return ()=>window.clearTimeout(timer);
-  },[editorOpen,user,title,summary,content,docCategory]);
+  },[editorOpen,user,title,summary,content,docCategory,tagInput,coverImageUrl]);
   useEffect(()=>{
     if(!active||!user)return;
     Promise.all([
